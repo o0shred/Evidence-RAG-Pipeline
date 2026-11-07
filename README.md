@@ -9,6 +9,54 @@ The project stores the latest indexed state of each article. Historical
 versions are intentionally not retained. If an answer cannot be verified from
 retrieved evidence, the agent abstains.
 
+## Working demonstration
+
+![WikiMind live demonstration: submit a question, inspect the cited answer and retrieved Wikipedia sources, and review execution metadata](docs/assets/wikimind-demo.gif)
+
+The demonstration runs the actual Streamlit and FastAPI applications against a
+local Qdrant corpus of 400 article entries and 26,268 chunks. It asks
+**"Who wrote The Third Wave?"**, shows the agent's progress, and opens the
+retrieved sources and execution metadata. The observability dashboard displays
+the resulting query trace. Frames were captured from the running application;
+pauses are shortened for readability.
+
+<details>
+<summary>Demonstration setup and reproduction</summary>
+
+Captured on November 7, 2026 using `openai/gpt-4.1-nano` through OpenRouter,
+local FastEmbed embeddings, FlashRank reranking, and Docker-hosted Qdrant and
+Redis. Query-expansion strategies are off for this example. Optional Langfuse
+export is disabled for this run.
+
+The trace retains its `parametric_risk` flag: the model may also know this fact
+from training. The citation-verification score is not an accuracy benchmark.
+
+After installing the project dependencies, configuring `OPENROUTER_API_KEY`,
+and starting Qdrant and Redis, run these commands in separate terminals
+(Bash):
+
+```bash
+# Use the populated Docker Qdrant store, rather than an empty embedded store.
+export QDRANT_MODE=remote
+export QDRANT_URL=http://localhost:6333
+export REDIS_URL=redis://localhost:6379
+export OPENROUTER_MODEL=openai/gpt-4.1-nano
+uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+```bash
+streamlit run frontend/app.py --server.port 8501
+```
+
+Open [the chat interface](http://localhost:8501) and ask the question above.
+Expand **Retrieved Sources** and **Execution Metadata**, then open
+[the observability dashboard](http://localhost:8000/dashboard/) to inspect the
+query trace. A fresh store requires ingestion first; see [Local setup](#local-setup).
+The model requires available OpenRouter credit. Model availability, answers,
+source counts, and latency depend on your provider and indexed corpus.
+
+</details>
+
 ## Architecture
 
 ```mermaid
