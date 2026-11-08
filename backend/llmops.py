@@ -233,7 +233,9 @@ async def safe_generate(query: str, context: str = "") -> Optional[str]:
             or "Error:" in trimmed
             or "not initialized" in trimmed
         ):
-            logger.warning("Guardrails returned invalid or tool-call response. Falling back to direct LLM.")
+            logger.warning(
+                "Guardrails returned invalid or tool-call response. Falling back to direct LLM."
+            )
             return None
 
         return content
