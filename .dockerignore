@@ -1,0 +1,23 @@
+# Keep the build context small and keep secrets/local state out of it.
+.git
+.github
+.venv
+venv
+.env
+.env.*
+!.env.example
+data
+local_llm
+local_qdrant
+qdrant_storage
+storage
+docs
+tests
+interview-prep
+.agents
+**/__pycache__
+*.py[oc]
+.pytest_cache
+.ruff_cache
+*.md
+!README.md

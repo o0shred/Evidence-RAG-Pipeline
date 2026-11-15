@@ -3,42 +3,55 @@ FROM python:3.12-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_DEFAULT_TIMEOUT=100
 
 WORKDIR /app
 
-# Install system dependencies
+# curl is used by the container HEALTHCHECK
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc g++ curl \
+    && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
 # ---- Builder Stage ----
 FROM base AS builder
 
+# Compilers are only needed to build wheels, so they stay out of the runtime image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install uv
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv
 
 COPY pyproject.toml uv.lock ./
-# Note: Streamlit might require specific dependencies, but we'll use the main pyproject for simplicity
-RUN uv sync --no-dev --frozen --no-install-project
+# The UI only needs Streamlit and an HTTP client: install the `frontend`
+# dependency group instead of the full backend stack (ML runtimes, spaCy, ...).
+RUN uv sync --frozen --no-install-project --only-group frontend
 
 # ---- Production Stage ----
 FROM base AS production
 
-COPY --from=builder /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH"
-
+# Create the non-root user first and copy with --chown. A separate
+# `chown -R` after the copy would duplicate the whole virtualenv in a new layer.
 RUN useradd --create-home appuser \
-    && chown -R appuser:appuser /app
+    && chown appuser:appuser /app
+
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
 USER appuser
 
 # Streamlit-specific configuration
 ENV STREAMLIT_SERVER_PORT=8501 \
     STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
     STREAMLIT_SERVER_HEADLESS=true \
-    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+    PYTHONPATH=/app
 
 COPY --chown=appuser:appuser ./frontend /app/frontend
+# Benchmark reports shown on the "Eval Results" page
+COPY --chown=appuser:appuser ./evaluation/results /app/evaluation/results
 
 EXPOSE 8501
 

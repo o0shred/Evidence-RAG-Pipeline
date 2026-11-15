@@ -9,31 +9,39 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Install system dependencies
+# curl is used by the container HEALTHCHECK
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc g++ curl \
+    && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
 # ---- Builder Stage ----
 FROM base AS builder
 
-# Install uv
+# Compilers are only needed to build wheels, so they stay out of the runtime image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install uv
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --no-dev --frozen --no-install-project
 
+# spaCy NER model used by the knowledge_graph strategy (checksum-pinned)
+RUN uv pip install --python /app/.venv/bin/python --no-deps \
+    "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
+
 # ---- Production Stage ----
 FROM base AS production
 
-# Copy virtual environment from builder
-COPY --from=builder /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH"
-
-# Create a non-root user
+# Create the non-root user first and copy with --chown. A separate
+# `chown -R` after the copy would duplicate the whole virtualenv in a new layer.
 RUN useradd --create-home appuser \
-    && chown -R appuser:appuser /app
+    && chown appuser:appuser /app
+
+COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
 USER appuser
 
 # Copy application code
