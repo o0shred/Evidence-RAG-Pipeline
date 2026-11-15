@@ -12,6 +12,7 @@ Cache hits bypass the entire LangGraph pipeline, dramatically reducing latency
 and compute costs for repeated or near-duplicate queries.
 """
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -187,105 +188,131 @@ async def l1_set(
 # Strategy 1 (Primary): RedisVL SemanticCache with HNSW index (requires Redis Stack)
 # Strategy 2 (Fallback): Pure-Redis with FastEmbed embeddings + brute-force cosine
 # Strategy 3 (Degraded): L2 disabled entirely (standard logging)
+#
+# Both strategies embed queries with the shared FastEmbed model from
+# ``backend.embeddings``; no second model is loaded for the cache.
 
-_semantic_caches = {}
-_l2_strategy: Optional[str] = None  # "redisvl", "pure_redis", or None
-_l2_embed_model = None
+_L2_INDEX_NAME = "wikimind_l2_cache"
+_semantic_cache = None  # single RedisVL index; scopes are isolated by a tag field
+_l2_strategy: Optional[str] = None  # "redisvl", "pure_redis", or "disabled"
+_l2_init_lock = asyncio.Lock()
 
 # Pool size cap for pure-Redis L2 fallback
 _L2_POOL_PREFIX = "wikimind:cache:l2:pool"
 _L2_MAX_POOL_SIZE = 500
+_L2_MGET_CHUNK = 100
 
 
-def _cosine_similarity(a: list, b: list) -> float:
-    """Compute cosine similarity between two vectors."""
-    import math
-
-    dot = sum(x * y for x, y in zip(a, b, strict=False))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(x * x for x in b))
-    if norm_a == 0 or norm_b == 0:
-        return 0.0
-    return dot / (norm_a * norm_b)
+def _scope_tag(scope: str) -> str:
+    """Stable alphanumeric tag for a strategy/generation scope."""
+    return hashlib.sha256(scope.encode("utf-8")).hexdigest()[:32]
 
 
-def _get_l2_embed_model():
-    """Lazy-init the FastEmbed model for pure-Redis L2."""
-    global _l2_embed_model
-    if _l2_embed_model is None:
-        try:
-            from fastembed import TextEmbedding
+def _l2_entry_key(scope: str, query: str) -> str:
+    """Redis key of one pure-Redis L2 pool entry."""
+    digest = hashlib.sha256(f"{scope}|{query}".encode("utf-8")).hexdigest()[:32]
+    return f"{_L2_POOL_PREFIX}:{digest}"
 
-            settings = get_settings()
-            _l2_embed_model = TextEmbedding(model_name=settings.embedding_model)
-            logger.debug("L2 FastEmbed model loaded: %s", settings.embedding_model)
-        except Exception as exc:
-            logger.warning("Failed to load FastEmbed for L2: %s", exc)
-    return _l2_embed_model
+
+async def _embed_query(query: str) -> list[float]:
+    """Embed a query off the event loop (memoized in backend.embeddings)."""
+    from backend.embeddings import embed_query_dense
+
+    return list(await asyncio.to_thread(embed_query_dense, query))
+
+
+def _best_cosine_match(query_embedding: list[float], candidates: list[list[float]]) -> tuple:
+    """Return ``(index, similarity)`` of the candidate closest to the query.
+
+    Vectorized with NumPy: one matrix-vector product instead of a Python
+    loop per stored embedding. Candidates with a mismatched dimension or a
+    zero norm score 0.0.
+    """
+    import numpy as np
+
+    dim = len(query_embedding)
+    valid = [i for i, c in enumerate(candidates) if len(c) == dim]
+    if not valid or dim == 0:
+        return -1, 0.0
+
+    q = np.asarray(query_embedding, dtype=np.float32)
+    matrix = np.asarray([candidates[i] for i in valid], dtype=np.float32)
+    norms = np.linalg.norm(matrix, axis=1) * np.linalg.norm(q)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sims = np.where(norms > 0, (matrix @ q) / norms, 0.0)
+    best = int(np.argmax(sims))
+    return valid[best], float(sims[best])
+
+
+def _build_redisvl_cache():
+    """Create the RedisVL semantic cache backed by the shared FastEmbed model."""
+    from redisvl.extensions.llmcache import SemanticCache
+    from redisvl.utils.vectorize import CustomTextVectorizer
+
+    from backend.embeddings import embed_query_dense, get_dense_model
+
+    def _embed(text: str) -> list[float]:
+        return list(embed_query_dense(text))
+
+    def _embed_many(texts: list[str]) -> list[list[float]]:
+        return [vector.tolist() for vector in get_dense_model().embed(list(texts))]
+
+    settings = get_settings()
+    return SemanticCache(
+        name=_L2_INDEX_NAME,
+        redis_url=settings.redis_url,
+        distance_threshold=1.0 - settings.cache_similarity_threshold,
+        ttl=settings.cache_ttl_static,
+        vectorizer=CustomTextVectorizer(embed=_embed, embed_many=_embed_many),
+        # One index for every strategy/generation scope. Entries are isolated
+        # by this tag, so advancing the knowledge-base generation does not
+        # create a new RediSearch index; stale entries simply expire by TTL.
+        filterable_fields=[{"name": "scope", "type": "tag"}],
+    )
 
 
 async def _init_l2_strategy():
     """Determine and initialize the best available L2 strategy."""
-    global _l2_strategy
+    global _l2_strategy, _semantic_cache
 
     if _l2_strategy is not None:
         return _l2_strategy
 
-    # Strategy 1: Try RedisVL (requires Redis Stack with RediSearch)
-    try:
-        from redisvl.extensions.llmcache import SemanticCache
+    async with _l2_init_lock:
+        if _l2_strategy is not None:
+            return _l2_strategy
 
-        settings = get_settings()
-        _semantic_caches[_strategy_scope()] = SemanticCache(
-            name="wikimind_l2_cache_default",
-            redis_url=settings.redis_url,
-            distance_threshold=1.0 - settings.cache_similarity_threshold,
-        )
-        _l2_strategy = "redisvl"
-        logger.info(
-            "L2 semantic cache: RedisVL strategy (threshold=%.2f).",
-            settings.cache_similarity_threshold,
-        )
-        return _l2_strategy
-    except ImportError:
-        logger.info("RedisVL not installed. Trying pure-Redis L2 fallback...")
-    except Exception as exc:
-        logger.info("RedisVL init failed (%s). Trying pure-Redis L2 fallback...", exc)
+        # Strategy 1: Try RedisVL (requires Redis Stack with RediSearch)
+        try:
+            _semantic_cache = await asyncio.to_thread(_build_redisvl_cache)
+            _l2_strategy = "redisvl"
+            logger.info(
+                "L2 semantic cache: RedisVL strategy (threshold=%.2f).",
+                get_settings().cache_similarity_threshold,
+            )
+            return _l2_strategy
+        except ImportError:
+            logger.info("RedisVL not installed. Trying pure-Redis L2 fallback...")
+        except Exception as exc:
+            logger.info("RedisVL init failed (%s). Trying pure-Redis L2 fallback...", exc)
 
-    # Strategy 2: Pure-Redis with FastEmbed
-    try:
-        model = _get_l2_embed_model()
-        if model is not None:
+        # Strategy 2: Pure-Redis with FastEmbed
+        try:
+            from backend.embeddings import get_dense_model
+
+            await asyncio.to_thread(get_dense_model)
             client = await get_redis_client()
             await client.ping()
             _l2_strategy = "pure_redis"
             logger.info("L2 semantic cache: pure-Redis fallback strategy active.")
             return _l2_strategy
-    except Exception as exc:
-        logger.info("Pure-Redis L2 fallback failed: %s", exc)
+        except Exception as exc:
+            logger.info("Pure-Redis L2 fallback failed: %s", exc)
 
-    # Strategy 3: Disabled
-    _l2_strategy = "disabled"
-    logger.warning("L2 semantic cache disabled (no Redis Stack or FastEmbed available).")
-    return _l2_strategy
-
-
-def _get_redisvl_cache(scope: str):
-    """Return a RedisVL cache isolated to one strategy/generation scope."""
-    if scope in _semantic_caches:
-        return _semantic_caches[scope]
-
-    from redisvl.extensions.llmcache import SemanticCache
-
-    settings = get_settings()
-    scope_hash = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:16]
-    cache = SemanticCache(
-        name=f"wikimind_l2_cache_{scope_hash}",
-        redis_url=settings.redis_url,
-        distance_threshold=1.0 - settings.cache_similarity_threshold,
-    )
-    _semantic_caches[scope] = cache
-    return cache
+        # Strategy 3: Disabled
+        _l2_strategy = "disabled"
+        logger.warning("L2 semantic cache disabled (no Redis Stack or FastEmbed available).")
+        return _l2_strategy
 
 
 async def l2_get(query: str, strategies: dict = None) -> Optional[dict]:
@@ -296,6 +323,7 @@ async def l2_get(query: str, strategies: dict = None) -> Optional[dict]:
 
     Args:
         query: The user's query string.
+        strategies: Optional strategy toggles for cache partitioning.
 
     Returns:
         Cached response dict if a semantic match is found, None otherwise.
@@ -305,16 +333,21 @@ async def l2_get(query: str, strategies: dict = None) -> Optional[dict]:
     if strategy == "disabled":
         return None
 
+    scope = _strategy_scope(strategies, await get_cache_generation())
+
     if strategy == "redisvl":
         try:
-            scope = _strategy_scope(strategies, await get_cache_generation())
-            semantic_cache = _get_redisvl_cache(scope)
-            results = semantic_cache.check(prompt=query)
+            from redisvl.query.filter import Tag
+
+            results = await _semantic_cache.acheck(
+                vector=await _embed_query(query),
+                filter_expression=Tag("scope") == _scope_tag(scope),
+            )
             if results:
                 best = results[0]
                 logger.info(
                     "L2 cache HIT [redisvl] (dist=%.4f) for: %s",
-                    best.get("vector_distance", 0.0),
+                    float(best.get("vector_distance", 0.0)),
                     query[:60],
                 )
                 response_str = best.get("response", "")
@@ -326,51 +359,38 @@ async def l2_get(query: str, strategies: dict = None) -> Optional[dict]:
 
     # Pure-Redis fallback
     try:
-        model = _get_l2_embed_model()
-        if model is None:
-            return None
-
-        generation = await get_cache_generation()
-        scope = _strategy_scope(strategies, generation)
-        query_embedding = list(model.embed([query]))[0].tolist()
+        query_embedding = await _embed_query(query)
         client = await get_redis_client()
-        settings = get_settings()
-        threshold = settings.cache_similarity_threshold
+        threshold = get_settings().cache_similarity_threshold
 
-        # Scan pool keys
-        pool_keys = []
-        async for key in client.scan_iter(match=f"{_L2_POOL_PREFIX}:*", count=100):
-            pool_keys.append(key)
-
+        pool_keys = [key async for key in client.scan_iter(match=f"{_L2_POOL_PREFIX}:*", count=100)]
         if not pool_keys:
             return None
 
-        best_score = 0.0
-        best_response = None
-
-        # Batch get all entries
-        for key in pool_keys:
-            try:
-                data = await client.get(key)
+        # Fetch entries in batches (one round trip per chunk, not per key)
+        embeddings: list[list[float]] = []
+        responses: list = []
+        for start in range(0, len(pool_keys), _L2_MGET_CHUNK):
+            for data in await client.mget(pool_keys[start : start + _L2_MGET_CHUNK]):
                 if data is None:
                     continue
-                entry = json.loads(data)
+                try:
+                    entry = json.loads(data)
+                except ValueError:
+                    continue
                 if entry.get("scope") != scope:
                     continue
-                stored_embedding = entry.get("embedding", [])
-                similarity = _cosine_similarity(query_embedding, stored_embedding)
-                if similarity > best_score:
-                    best_score = similarity
-                    best_response = entry.get("response")
-            except Exception:
-                continue
+                embeddings.append(entry.get("embedding", []))
+                responses.append(entry.get("response"))
 
-        if best_score >= threshold and best_response:
+        best_index, best_score = _best_cosine_match(query_embedding, embeddings)
+        if best_index >= 0 and best_score >= threshold and responses[best_index]:
             logger.info(
                 "L2 cache HIT [pure_redis] (sim=%.4f) for: %s",
                 best_score,
                 query[:60],
             )
+            best_response = responses[best_index]
             return json.loads(best_response) if isinstance(best_response, str) else best_response
 
     except Exception as exc:
@@ -394,6 +414,7 @@ async def l2_set(
         query: The user's query string.
         response: The response dict to cache.
         ttl: Time-to-live in seconds.
+        strategies: Optional strategy toggles for cache partitioning.
     """
     strategy = await _init_l2_strategy()
 
@@ -402,15 +423,16 @@ async def l2_set(
 
     settings = get_settings()
     effective_ttl = ttl or settings.cache_ttl_static
+    scope = _strategy_scope(strategies, await get_cache_generation())
 
     if strategy == "redisvl":
         try:
-            scope = _strategy_scope(strategies, await get_cache_generation())
-            semantic_cache = _get_redisvl_cache(scope)
-            semantic_cache.store(
+            await _semantic_cache.astore(
                 prompt=query,
                 response=json.dumps(response),
-                metadata={"ttl": effective_ttl, "scope": scope},
+                vector=await _embed_query(query),
+                filters={"scope": _scope_tag(scope)},
+                ttl=effective_ttl,
             )
             logger.debug("L2 [redisvl] SET for: %s", query[:60])
         except Exception as exc:
@@ -419,18 +441,10 @@ async def l2_set(
 
     # Pure-Redis fallback
     try:
-        model = _get_l2_embed_model()
-        if model is None:
-            return
-
-        generation = await get_cache_generation()
-        scope = _strategy_scope(strategies, generation)
-        query_embedding = list(model.embed([query]))[0].tolist()
+        query_embedding = await _embed_query(query)
         client = await get_redis_client()
 
-        # Generate a unique key for this entry
-        entry_hash = hashlib.md5(f"{scope}|{query}".encode()).hexdigest()
-        entry_key = f"{_L2_POOL_PREFIX}:{entry_hash}"
+        entry_key = _l2_entry_key(scope, query)
         entry_data = json.dumps(
             {
                 "embedding": query_embedding,
@@ -442,22 +456,13 @@ async def l2_set(
 
         await client.setex(entry_key, effective_ttl, entry_data)
 
-        # Enforce pool size cap (evict oldest if over limit)
-        pool_size = 0
-        async for _ in client.scan_iter(match=f"{_L2_POOL_PREFIX}:*", count=100):
-            pool_size += 1
-            if pool_size > _L2_MAX_POOL_SIZE:
-                break
-
-        if pool_size > _L2_MAX_POOL_SIZE:
-            # Evict random entries to stay under cap
-            evict_count = pool_size - _L2_MAX_POOL_SIZE + 10
-            evicted = 0
-            async for key in client.scan_iter(match=f"{_L2_POOL_PREFIX}:*", count=100):
-                if evicted >= evict_count:
-                    break
-                await client.delete(key)
-                evicted += 1
+        # Enforce pool size cap (evict arbitrary entries once over the limit)
+        pool_keys = [key async for key in client.scan_iter(match=f"{_L2_POOL_PREFIX}:*", count=100)]
+        overflow = len(pool_keys) - _L2_MAX_POOL_SIZE
+        if overflow > 0:
+            victims = [key for key in pool_keys if key != entry_key][: overflow + 10]
+            if victims:
+                await client.delete(*victims)
 
         logger.debug("L2 [pure_redis] SET for: %s", query[:60])
     except Exception as exc:
@@ -492,7 +497,7 @@ async def cache_lookup(query: str, strategies: dict = None) -> tuple[Optional[di
         logger.info("Cache resolved via L1 in %.1fms", elapsed)
         return result, "l1"
 
-    # L2: semantic similarity (strategy-blind — uses raw query only)
+    # L2: semantic similarity (partitioned by strategy flags and KB generation)
     result = await l2_get(query, strategies)
     if result is not None:
         elapsed = (time.monotonic() - start) * 1000
@@ -526,8 +531,8 @@ async def cache_store(
 async def cache_invalidate(query: str, strategies: dict = None) -> None:
     """Invalidate cached entries for a specific query.
 
-    Removes the L1 exact-match entry. L2 entries will expire via TTL
-    since RedisVL does not support targeted deletion by prompt.
+    Removes the L1 exact-match entry and, for the pure-Redis strategy, the
+    matching L2 pool entry. RedisVL L2 entries expire via TTL.
 
     Args:
         query: The query string whose cache entries should be invalidated.
@@ -541,7 +546,6 @@ async def cache_invalidate(query: str, strategies: dict = None) -> None:
         logger.debug("L1 cache invalidated for query hash %s", key[-12:])
         if _l2_strategy == "pure_redis":
             scope = _strategy_scope(strategies, generation)
-            entry_hash = hashlib.md5(f"{scope}|{query}".encode()).hexdigest()
-            await client.delete(f"{_L2_POOL_PREFIX}:{entry_hash}")
+            await client.delete(_l2_entry_key(scope, query))
     except Exception as exc:
         logger.warning("L1 cache invalidation failed: %s", exc)
