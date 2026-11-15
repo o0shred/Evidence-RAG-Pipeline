@@ -7,13 +7,13 @@ Implements four distinct query expansion strategies to improve retrieval recall:
 4. Decomposition: Breaks a complex multi-part query into atomic sub-questions.
 """
 
+import asyncio
 import logging
 from typing import List
 
 from langchain_core.prompts import PromptTemplate
 from langchain_openai import ChatOpenAI
 
-from backend.config import get_settings
 from backend.models import QueryStrategies
 
 logger = logging.getLogger(__name__)
@@ -133,37 +133,28 @@ async def expand_query(query: str, strategies: QueryStrategies) -> List[str]:
     ):
         return expanded_queries
 
-    settings = get_settings()
-    llm = ChatOpenAI(
-        model=settings.openrouter_model,
-        api_key=settings.openrouter_api_key,
-        base_url=settings.llm_base_url,
-        temperature=0.2,
-    )
+    # Imported lazily: backend.agent imports this module at load time.
+    from backend.agent import _get_llm
+
+    llm = _get_llm(temperature=0.2, max_tokens=None)
 
     logger.info("Applying active query expansion strategies...")
 
-    # Run active strategies sequentially (or concurrently in a production environment)
-    # For MVP, we use sequential await to simplify error handling
+    # The strategies are independent LLM calls, so run them concurrently.
+    # Each helper catches its own errors and returns [] on failure. Results
+    # are merged in a fixed order so the output stays deterministic.
+    active = []
     if strategies.multi_query:
-        logger.debug("Applying Multi-Query expansion...")
-        mq = await _generate_multi_queries(query, llm)
-        expanded_queries.extend(mq)
-
+        active.append(_generate_multi_queries(query, llm))
     if strategies.hyde:
-        logger.debug("Applying HyDE expansion...")
-        hyde = await _generate_hyde(query, llm)
-        expanded_queries.extend(hyde)
-
+        active.append(_generate_hyde(query, llm))
     if strategies.step_back:
-        logger.debug("Applying Step-Back expansion...")
-        sb = await _generate_step_back(query, llm)
-        expanded_queries.extend(sb)
-
+        active.append(_generate_step_back(query, llm))
     if strategies.decomposition:
-        logger.debug("Applying Decomposition expansion...")
-        decomp = await _generate_decomposition(query, llm)
-        expanded_queries.extend(decomp)
+        active.append(_generate_decomposition(query, llm))
+
+    for generated in await asyncio.gather(*active):
+        expanded_queries.extend(generated)
 
     # Deduplicate queries while preserving order
     seen = set()

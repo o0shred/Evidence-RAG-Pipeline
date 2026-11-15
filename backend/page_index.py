@@ -16,10 +16,8 @@ import re
 from typing import Any, Dict, Optional
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
 
 from backend.cache import get_redis_client
-from backend.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -207,13 +205,9 @@ async def navigate_article(query: str, article_title: str, markdown_text: str) -
         return tree.get("content", "")
 
     # 3. LLM Reasoning
-    settings = get_settings()
-    llm = ChatOpenAI(
-        model=settings.openrouter_model,
-        api_key=settings.openrouter_api_key,
-        base_url=settings.llm_base_url,
-        temperature=0.0,
-    )
+    from backend.agent import _get_llm
+
+    llm = _get_llm(temperature=0.0, max_tokens=None)
 
     chain = NAVIGATE_PROMPT | llm
 

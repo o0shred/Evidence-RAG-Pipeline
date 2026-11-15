@@ -23,8 +23,8 @@ from typing import List, Optional
 from qdrant_client.http import models
 
 from backend.config import get_settings
+from backend.embeddings import embed_query_dense, get_dense_model
 from backend.qdrant_client import get_async_qdrant, get_sync_qdrant
-from data_pipeline.ingest import get_dense_model
 
 logger = logging.getLogger(__name__)
 
@@ -108,29 +108,16 @@ async def search_articles(query: str, top_k: Optional[int] = None) -> List[str]:
     try:
         settings = get_settings()
         effective_top_k = top_k or settings.article_search_top_k
-        dense_model = get_dense_model()
+        # Embedding is CPU-bound: keep it off the event loop. The result is
+        # memoized, so hybrid search reuses it for the same query.
+        query_vector = list(await asyncio.to_thread(embed_query_dense, query))
 
-        # Generate query embedding
-        query_vector = list(dense_model.embed([query]))[0].tolist()
-
-        qdrant_async = get_async_qdrant()
-        if qdrant_async is not None:
-            results = await qdrant_async.query_points(
-                collection_name=settings.article_collection,
-                query=query_vector,
-                limit=effective_top_k,
-                with_payload=True,
-            )
-        else:
-            # Embedded mode: use sync client via thread
-            sync_client = get_sync_qdrant()
-            results = await asyncio.to_thread(
-                sync_client.query_points,
-                collection_name=settings.article_collection,
-                query=query_vector,
-                limit=effective_top_k,
-                with_payload=True,
-            )
+        results = await get_async_qdrant().query_points(
+            collection_name=settings.article_collection,
+            query=query_vector,
+            limit=effective_top_k,
+            with_payload=True,
+        )
 
         titles = []
         for point in results.points:
@@ -220,19 +207,10 @@ async def upsert_article(title: str, summary_text: str, url: str = "") -> None:
         },
     )
 
-    qdrant = get_async_qdrant()
-    if qdrant is not None:
-        await qdrant.upsert(
-            collection_name=settings.article_collection,
-            points=[point],
-        )
-    else:
-        sync_client = get_sync_qdrant()
-        await asyncio.to_thread(
-            sync_client.upsert,
-            collection_name=settings.article_collection,
-            points=[point],
-        )
+    await get_async_qdrant().upsert(
+        collection_name=settings.article_collection,
+        points=[point],
+    )
     logger.debug("Upserted article index entry for '%s'", title)
 
 

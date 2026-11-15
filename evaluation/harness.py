@@ -59,33 +59,10 @@ async def _evaluate_single_query(
     Returns:
         Dict containing per-query metrics and raw outputs.
     """
-    from backend.agent import AgentState, agent_app
+    from backend.agent import agent_app, build_initial_state
     from backend.models import QueryStrategies
 
-    active_strategies = QueryStrategies(**strategies)
-
-    initial_state: AgentState = {
-        "query": query,
-        "expanded_queries": [],
-        "target_articles": [],
-        "documents": [],
-        "web_snippets": [],
-        "generation": "",
-        "retrieval_grade": "",
-        "hallucination_grade": "",
-        "answer_grade": "",
-        "steps": 0,
-        "active_strategies": active_strategies,
-        "hallucination_retries": 0,
-        "answer_retries": 0,
-        "article_discovery_failed": False,
-        "article_discovery_status": "unknown",
-        "retrieval_status": "unknown",
-        "citation_map": {},
-        "provenance_score": 0.0,
-        "attribution": "unknown",
-        "guardrails_applied": False,
-    }
+    initial_state = build_initial_state(query, QueryStrategies(**strategies))
 
     start_time = time.monotonic()
 

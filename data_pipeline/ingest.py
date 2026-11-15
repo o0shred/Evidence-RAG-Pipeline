@@ -9,8 +9,8 @@ Uses checkpointing to resume from the last processed article in case of
 failure.
 """
 
-# Imports intentionally occur after environment/cache setup below so FastEmbed
-# and Hugging Face read the project-local cache locations.
+# Imports intentionally occur after .env loading below so Hugging Face sees
+# HF_TOKEN. Cache-directory and GPU runtime setup lives in backend.embeddings.
 # ruff: noqa: E402
 
 import argparse
@@ -28,7 +28,6 @@ if hasattr(sys.stdout, "reconfigure"):
 import queue
 import threading
 
-# Set up cache directories (portable: uses env var or project-relative default)
 _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from dotenv import load_dotenv
@@ -41,41 +40,16 @@ hf_token = os.environ.get("HF_TOKEN", "")
 if hf_token:
     os.environ["HUGGING_FACE_HUB_TOKEN"] = hf_token
 
-# Automatically inject CUDA, cuDNN, and ONNX Runtime DLL directories on Windows
-if os.name == "nt":
-    _site_pkgs = os.path.join(_project_root, ".venv", "Lib", "site-packages")
-    _cuda_dirs = [
-        os.path.join(_site_pkgs, "nvidia", "cudnn", "bin"),
-        os.path.join(_site_pkgs, "nvidia", "cublas", "bin"),
-        os.path.join(_site_pkgs, "onnxruntime", "capi"),
-        r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4\bin",
-        os.environ.get("CUDA_PATH", ""),
-        os.environ.get("CUDNN_PATH", ""),
-    ]
-    for _d in _cuda_dirs:
-        _bin_d = os.path.join(_d, "bin") if os.path.isdir(os.path.join(_d, "bin")) else _d
-        if os.path.isdir(_bin_d):
-            os.environ["PATH"] = _bin_d + os.pathsep + os.environ.get("PATH", "")
-            try:
-                os.add_dll_directory(_bin_d)
-            except Exception:
-                pass
-
-cache_dir = os.environ.get("WIKIMIND_CACHE_DIR", os.path.join(_project_root, "data", "cache"))
-os.makedirs(cache_dir, exist_ok=True)
-os.environ.setdefault("HF_HOME", os.path.join(cache_dir, "huggingface"))
-os.environ.setdefault("FASTEMBED_CACHE_PATH", os.path.join(cache_dir, "fastembed"))
-
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from datasets import load_dataset
-from fastembed import SparseTextEmbedding, TextEmbedding
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client.http import models
 
 from backend.config import get_settings
+from backend.embeddings import get_dense_model, get_sparse_model
 from backend.qdrant_client import generate_point_id, get_sync_qdrant, init_collection
 
 # Configure logging for the batch script
@@ -83,52 +57,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 CHECKPOINT_FILE = "data/ingest_checkpoint.json"
-
-# ---------------------------------------------------------------------------
-# Embedding Models
-# ---------------------------------------------------------------------------
-
-_dense_model: TextEmbedding | None = None
-_sparse_model: SparseTextEmbedding | None = None
-
-
-def get_dense_model() -> TextEmbedding:
-    """Lazy initialize the dense embedding model."""
-    global _dense_model
-    if _dense_model is None:
-        settings = get_settings()
-        logger.info("Initializing dense embedding model: %s", settings.embedding_model)
-        try:
-            _dense_model = TextEmbedding(
-                model_name=settings.embedding_model,
-                providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
-            )
-        except Exception as exc:
-            logger.warning("CUDA embedding provider unavailable (%s); using CPU.", exc)
-            _dense_model = TextEmbedding(
-                model_name=settings.embedding_model,
-                providers=["CPUExecutionProvider"],
-            )
-    return _dense_model
-
-
-def get_sparse_model() -> SparseTextEmbedding:
-    """Lazy initialize the sparse BM25 embedding model."""
-    global _sparse_model
-    if _sparse_model is None:
-        logger.info("Initializing sparse embedding model: Qdrant/bm25")
-        try:
-            _sparse_model = SparseTextEmbedding(
-                model_name="Qdrant/bm25",
-                providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
-            )
-        except Exception as exc:
-            logger.warning("CUDA sparse provider unavailable (%s); using CPU.", exc)
-            _sparse_model = SparseTextEmbedding(
-                model_name="Qdrant/bm25", providers=["CPUExecutionProvider"]
-            )
-    return _sparse_model
-
 
 # ---------------------------------------------------------------------------
 # Checkpointing

@@ -3,20 +3,20 @@
 Implements the core retrieval logic including Qdrant Hybrid Search (Dense + Sparse)
 and Reciprocal Rank Fusion (RRF) via the Qdrant Universal Query API. Supports
 article-scoped filtering to restrict search to specific Wikipedia articles
-identified by the web-search discovery step.
+identified by the article discovery step.
 """
 
 import asyncio
 import logging
+import threading
 from typing import Any, Dict, List, Optional
-from urllib.parse import unquote, urlparse
 
 from flashrank import Ranker, RerankRequest
 from qdrant_client.http import models
 
 from backend.config import get_settings
-from backend.qdrant_client import get_async_qdrant, get_sync_qdrant
-from data_pipeline.ingest import get_dense_model, get_sparse_model
+from backend.embeddings import embed_query_dense, embed_query_sparse
+from backend.qdrant_client import get_async_qdrant
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _ranker: Optional[Ranker] = None
+# Serializes model construction and inference. Reranking is CPU-bound, so
+# overlapping calls would only contend for the same cores anyway.
+_ranker_lock = threading.Lock()
 
 
 def get_reranker() -> Ranker:
@@ -37,40 +40,10 @@ def get_reranker() -> Ranker:
     return _ranker
 
 
-# ---------------------------------------------------------------------------
-# Article Title Extraction
-# ---------------------------------------------------------------------------
-
-
-def extract_title_from_wikipedia_url(url: str) -> Optional[str]:
-    """Extract the article title from a Wikipedia URL.
-
-    Handles standard Wikipedia URLs like:
-        https://en.wikipedia.org/wiki/Tokyo
-        https://en.wikipedia.org/wiki/Eiffel_Tower
-        https://en.wikipedia.org/wiki/Machine_learning
-
-    Args:
-        url: A Wikipedia URL string.
-
-    Returns:
-        The decoded article title, or None if the URL is not a Wikipedia article.
-    """
-    try:
-        parsed = urlparse(url)
-        if "wikipedia.org" not in parsed.netloc:
-            return None
-        path = parsed.path
-        if "/wiki/" in path:
-            raw_title = path.split("/wiki/", 1)[1]
-            # Remove any fragment or query
-            raw_title = raw_title.split("#")[0].split("?")[0]
-            # Decode URL encoding and replace underscores with spaces
-            title = unquote(raw_title).replace("_", " ")
-            return title if title else None
-    except Exception:
-        pass
-    return None
+def _rerank(query: str, passages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Run the cross-encoder (blocking; call via ``asyncio.to_thread``)."""
+    with _ranker_lock:
+        return get_reranker().rerank(RerankRequest(query=query, passages=passages))
 
 
 # ---------------------------------------------------------------------------
@@ -101,17 +74,17 @@ async def hybrid_search(
     """
     settings = get_settings()
 
-    dense_model = get_dense_model()
-    sparse_model = get_sparse_model()
-
     logger.debug("Generating dual embeddings for query: %s", query)
 
-    # Generate embeddings (offloaded to thread to avoid blocking async loop)
-    dense_vector = await asyncio.to_thread(lambda: list(dense_model.embed([query]))[0].tolist())
-    sparse_obj = await asyncio.to_thread(lambda: list(sparse_model.embed([query]))[0])
+    # Embeddings are CPU-bound: run both off the event loop, in parallel.
+    dense_vec, (sparse_indices, sparse_values) = await asyncio.gather(
+        asyncio.to_thread(embed_query_dense, query),
+        asyncio.to_thread(embed_query_sparse, query),
+    )
+    dense_vector = list(dense_vec)
     sparse_vector = models.SparseVector(
-        indices=sparse_obj.indices.tolist(),
-        values=sparse_obj.values.tolist(),
+        indices=list(sparse_indices),
+        values=list(sparse_values),
     )
 
     # Build filter conditions
@@ -162,26 +135,15 @@ async def hybrid_search(
     }
 
     try:
-        qdrant_async = get_async_qdrant()
-        if qdrant_async is not None:
-            results = await qdrant_async.query_points(
-                collection_name=settings.qdrant_collection,
-                prefetch=[prefetch_dense, prefetch_sparse],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=settings.retrieval_top_k,
-                with_payload=True,
-            )
-        else:
-            # Embedded mode: use sync client via thread
-            sync_client = get_sync_qdrant()
-            results = await asyncio.to_thread(
-                sync_client.query_points,
-                collection_name=settings.qdrant_collection,
-                prefetch=[prefetch_dense, prefetch_sparse],
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=settings.retrieval_top_k,
-                with_payload=True,
-            )
+        # get_async_qdrant() returns a thread-backed adapter in embedded mode,
+        # so the same call works for both local and remote deployments.
+        results = await get_async_qdrant().query_points(
+            collection_name=settings.qdrant_collection,
+            prefetch=[prefetch_dense, prefetch_sparse],
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            limit=settings.retrieval_top_k,
+            with_payload=True,
+        )
 
         # Format results
         documents = []
@@ -203,9 +165,8 @@ async def hybrid_search(
         # Always apply cross-encoder reranker for maximum precision
         if documents:
             logger.debug("Applying FlashRank reranker...")
-            ranker = get_reranker()
-            rerank_request = RerankRequest(query=query, passages=documents)
-            reranked_results = ranker.rerank(rerank_request)
+            # Cross-encoder inference is CPU-bound; keep it off the event loop.
+            reranked_results = await asyncio.to_thread(_rerank, query, documents)
 
             # FlashRank returns the list sorted by score (descending)
             top_documents = reranked_results[: settings.reranker_top_k]

@@ -8,8 +8,10 @@ checking, and answer quality loops with separate retry counters and a hard
 step budget.
 """
 
+import asyncio
 import logging
 import re as _re
+from functools import lru_cache
 from typing import Dict, List, Literal, TypedDict
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -39,7 +41,6 @@ class AgentState(TypedDict):
     expanded_queries: List[str]
     target_articles: List[str]
     documents: List[Dict]
-    web_snippets: List[Dict]
     generation: str
     retrieval_grade: str
     hallucination_grade: str
@@ -58,13 +59,48 @@ class AgentState(TypedDict):
     guardrails_applied: bool  # whether NeMo Guardrails were used for generation
 
 
+def build_initial_state(query: str, strategies: QueryStrategies) -> AgentState:
+    """Return a fresh graph state for one query.
+
+    Single source of truth for the initial state so the API endpoints and
+    the evaluation harness cannot drift apart.
+    """
+    return {
+        "query": query,
+        "expanded_queries": [],
+        "target_articles": [],
+        "documents": [],
+        "generation": "",
+        "retrieval_grade": "",
+        "hallucination_grade": "",
+        "answer_grade": "",
+        "steps": 0,
+        "active_strategies": strategies,
+        "hallucination_retries": 0,
+        "answer_retries": 0,
+        "article_discovery_failed": False,
+        "article_discovery_status": "unknown",
+        "retrieval_status": "unknown",
+        "citation_map": {},
+        "provenance_score": 0.0,
+        "attribution": "unknown",
+        "guardrails_applied": False,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Helper: Get LLM Instance
 # ---------------------------------------------------------------------------
 
 
-def _get_llm(temperature: float = 0.0, max_tokens: int = 256) -> ChatOpenAI:
-    """Return a ChatOpenAI instance configured for OpenRouter."""
+@lru_cache(maxsize=16)
+def _get_llm(temperature: float = 0.0, max_tokens: int | None = 256) -> ChatOpenAI:
+    """Return a ChatOpenAI instance configured for OpenRouter.
+
+    Instances are cached per (temperature, max_tokens): constructing a client
+    builds new HTTP connection pools, so reusing one keeps connections alive
+    across the 4-8 LLM calls a single query makes.
+    """
     settings = get_settings()
     return ChatOpenAI(
         model=settings.openrouter_model,
@@ -119,7 +155,6 @@ async def node_identify_articles(state: AgentState) -> Dict:
             "target_articles": target_articles,
             "article_discovery_failed": False,
             "article_discovery_status": "ok" if target_articles else "no_match",
-            "web_snippets": [],
             "steps": steps,
         }
 
@@ -129,7 +164,6 @@ async def node_identify_articles(state: AgentState) -> Dict:
             "target_articles": [],
             "article_discovery_failed": True,
             "article_discovery_status": "unavailable",
-            "web_snippets": [],
             "steps": steps,
         }
 
@@ -205,11 +239,14 @@ async def node_retrieve(state: AgentState) -> Dict:
     seen_ids = set()
     retrieval_statuses = []
 
-    for q in queries_to_search:
-        docs, metadata = await hybrid_search(
-            q,
-            article_titles=target_articles if target_articles else None,
+    # Expanded queries are independent, so search them concurrently.
+    search_results = await asyncio.gather(
+        *(
+            hybrid_search(q, article_titles=target_articles if target_articles else None)
+            for q in queries_to_search
         )
+    )
+    for docs, metadata in search_results:
         retrieval_statuses.append(metadata.get("retrieval_status", "unavailable"))
         for doc in docs:
             if doc["id"] not in seen_ids:
@@ -234,12 +271,6 @@ async def node_retrieve(state: AgentState) -> Dict:
         retrieval_status = "ok"
     else:
         retrieval_status = "no_results"
-
-    # If scoped search returned nothing but we have web snippets, use those
-    if not final_docs and state.get("web_snippets"):
-        logger.info("Scoped search returned no results. Using Tavily web snippets as fallback.")
-        final_docs = state["web_snippets"][: settings.max_generation_docs]
-        retrieval_status = "ok"
 
     return {
         "documents": final_docs,
@@ -411,10 +442,9 @@ async def node_grade_documents(state: AgentState) -> Dict:
 
         # Parse the comma-separated indices
         relevant_indices = set()
-        import re
 
         # Find all numbers in the output, just in case there is extra text
-        for n in re.findall(r"\d+", content):
+        for n in _re.findall(r"\d+", content):
             try:
                 idx = int(n)
                 if 0 <= idx < len(documents):
