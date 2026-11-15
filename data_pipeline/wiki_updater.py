@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import signal
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import aiohttp
@@ -20,8 +21,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client.http import models
 
 from backend.config import get_settings
+from backend.embeddings import get_dense_model, get_sparse_model
 from backend.qdrant_client import generate_point_id, get_async_qdrant
-from data_pipeline.ingest import get_dense_model, get_sparse_model
 from data_pipeline.pipeline_health import PipelineHealthTracker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -32,6 +33,10 @@ WIKI_API_URL = "https://en.wikipedia.org/w/api.php"
 MAX_BACKOFF = 300  # 5 minute cap on exponential backoff
 BASE_BACKOFF = 2.0
 DLQ_RETRY_INTERVAL = 100  # retry DLQ every N events processed
+# Wikimedia requires a descriptive User-Agent with a contact URL.
+USER_AGENT = (
+    "WikiMindBot/1.0 (https://github.com/o0shred/Evidence-RAG-Pipeline)"
+)
 
 # Global health tracker
 updater_health = PipelineHealthTracker(name="wiki-updater")
@@ -197,8 +202,6 @@ async def process_event(event_data: Dict[str, Any], session: aiohttp.ClientSessi
     )
 
     # 4. Build points with deterministic IDs
-    from datetime import datetime, timezone
-
     ingested_at = datetime.now(timezone.utc).isoformat()
 
     qdrant_points = []
@@ -269,7 +272,7 @@ async def listen_to_stream():
 
     def _handle_shutdown(signum, frame):
         logger.info("Received signal %s. Initiating graceful shutdown...", signum)
-        updater_health._save_dlq()
+        updater_health.flush()
         shutdown_event.set()
 
     signal.signal(signal.SIGTERM, _handle_shutdown)
@@ -277,13 +280,12 @@ async def listen_to_stream():
 
     retry_count = 0
     events_since_dlq_retry = 0
+    updater_health.save_snapshot(force=True)  # announce startup to the API
 
     while not shutdown_event.is_set():
         try:
             logger.info("Connecting to Wikimedia EventStreams...")
-            headers = {
-                "User-Agent": "WikiMindBot/1.0 (https://github.com/o0shred/Evidence-RAG-Pipeline)"
-            }
+            headers = {"User-Agent": USER_AGENT}
             async with aiohttp.ClientSession(headers=headers) as session:
                 async with session.get(
                     stream_url, headers={"Accept": "text/event-stream"}
@@ -352,7 +354,7 @@ async def listen_to_stream():
             await asyncio.sleep(sleep_time)
 
     # Final DLQ flush on shutdown
-    updater_health._save_dlq()
+    updater_health.flush()
     logger.info(
         "Wiki updater stopped. Processed: %d, Failed: %d, DLQ: %d",
         updater_health.events_processed,

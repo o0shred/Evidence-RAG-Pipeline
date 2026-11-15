@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import threading
+import time
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
@@ -33,6 +34,33 @@ logger = logging.getLogger(__name__)
 _DLQ_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 _MAX_DLQ_SIZE = 1000
 _MAX_DLQ_RETRIES = 3
+# Minimum seconds between heartbeat snapshot writes. The updater can process
+# several events per second; the snapshot only needs to be roughly current.
+_SNAPSHOT_MIN_INTERVAL = 5.0
+
+
+def _snapshot_path(name: str) -> str:
+    return os.path.join(_DLQ_DIR, f"health_{name}.json")
+
+
+def read_health_snapshot(name: str) -> Dict[str, Any]:
+    """Read the latest heartbeat snapshot written by a worker process.
+
+    The API server runs in a different process (and container) from the
+    workers, so it cannot see their in-memory trackers. Workers persist a
+    small JSON snapshot to the shared ``data/`` directory instead.
+    """
+    path = _snapshot_path(name)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            snapshot = json.load(f)
+        snapshot["snapshot_age_seconds"] = round(max(0.0, time.time() - os.path.getmtime(path)))
+        return snapshot
+    except FileNotFoundError:
+        return {"worker": name, "status": "unknown", "detail": "no heartbeat recorded"}
+    except Exception as exc:
+        logger.warning("Failed to read health snapshot for %s: %s", name, exc)
+        return {"worker": name, "status": "unknown", "detail": "heartbeat unreadable"}
 
 
 class PipelineHealthTracker:
@@ -58,6 +86,7 @@ class PipelineHealthTracker:
         self.last_error: Optional[str] = None
         self.dlq: deque = deque(maxlen=_MAX_DLQ_SIZE)
         self._dlq_lock = threading.RLock()
+        self._last_snapshot = 0.0
 
         # DLQ persistence
         if dlq_persist_path:
@@ -75,6 +104,10 @@ class PipelineHealthTracker:
         self.reingestion_failed = 0
         self.last_cycle_stats: Optional[Dict] = None
 
+        self._snapshot_file = (
+            f"{dlq_persist_path}.health.json" if dlq_persist_path else _snapshot_path(name)
+        )
+
     # ------------------------------------------------------------------
     # Event Tracking
     # ------------------------------------------------------------------
@@ -84,6 +117,7 @@ class PipelineHealthTracker:
         self.events_processed += 1
         self.consecutive_failures = 0
         self.last_heartbeat = datetime.now(timezone.utc).isoformat()
+        self.save_snapshot()
 
     def record_failure(self, event_id: str = "", error: str = "") -> None:
         """Record a failed event (without adding to DLQ)."""
@@ -102,6 +136,7 @@ class PipelineHealthTracker:
                 "CRITICAL",
                 f"[{self.name}] {self.consecutive_failures} consecutive failures — possible systemic issue",
             )
+        self.save_snapshot()
 
     # ------------------------------------------------------------------
     # Dead Letter Queue
@@ -193,6 +228,7 @@ class PipelineHealthTracker:
 
         self.dlq = remaining
         self._save_dlq()
+        self.save_snapshot(force=True)
 
         if stats["retried"] > 0:
             logger.info(
@@ -229,6 +265,7 @@ class PipelineHealthTracker:
             "elapsed_sec": round(elapsed_sec, 1),
         }
         self.last_heartbeat = datetime.now(timezone.utc).isoformat()
+        self.save_snapshot(force=True)
 
     # ------------------------------------------------------------------
     # Health Status
@@ -288,8 +325,35 @@ class PipelineHealthTracker:
             logger.info("%s %s", tag, message)
 
     # ------------------------------------------------------------------
+    # Heartbeat Snapshot (cross-process health reporting)
+    # ------------------------------------------------------------------
+
+    def save_snapshot(self, force: bool = False) -> None:
+        """Persist the health report for the API server to read.
+
+        Throttled to one write per ``_SNAPSHOT_MIN_INTERVAL`` unless forced.
+        Written atomically so a reader never sees a partial file.
+        """
+        now = time.monotonic()
+        if not force and now - self._last_snapshot < _SNAPSHOT_MIN_INTERVAL:
+            return
+        self._last_snapshot = now
+        try:
+            temp_path = f"{self._snapshot_file}.tmp"
+            with open(temp_path, "w", encoding="utf-8") as f:
+                json.dump(self.get_health_status(), f, default=str)
+            os.replace(temp_path, self._snapshot_file)
+        except Exception as exc:
+            logger.debug("Failed to persist health snapshot for %s: %s", self.name, exc)
+
+    # ------------------------------------------------------------------
     # DLQ Persistence
     # ------------------------------------------------------------------
+
+    def flush(self) -> None:
+        """Persist the DLQ and heartbeat snapshot (call on shutdown)."""
+        self._save_dlq()
+        self.save_snapshot(force=True)
 
     def _save_dlq(self) -> None:
         """Persist the DLQ to a JSON file on disk."""
@@ -308,7 +372,7 @@ class PipelineHealthTracker:
         if not os.path.exists(self._dlq_path):
             return
         try:
-            with open(self._dlq_path, "r") as f:
+            with open(self._dlq_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, list):
                 for entry in data[-_MAX_DLQ_SIZE:]:

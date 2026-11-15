@@ -20,7 +20,7 @@ from backend.config import get_settings
 from backend.llmops import get_langfuse_client
 from backend.qdrant_client import get_async_qdrant
 from data_pipeline.pipeline_health import PipelineHealthTracker
-from data_pipeline.wiki_updater import process_event
+from data_pipeline.wiki_updater import USER_AGENT, process_event
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -135,7 +135,9 @@ async def check_live_revisions(session: aiohttp.ClientSession, titles: List[str]
         }
 
         try:
-            async with session.get(WIKI_API_URL, params=params, timeout=15) as resp:
+            async with session.get(
+                WIKI_API_URL, params=params, timeout=aiohttp.ClientTimeout(total=15)
+            ) as resp:
                 if resp.status != 200:
                     logger.warning("MediaWiki API returned HTTP %d", resp.status)
                     continue
@@ -237,9 +239,7 @@ async def run_reconciliation_cycle():
         else:
             logger.info("Sampled %d unique articles for reconciliation.", len(titles))
 
-            headers = {
-                "User-Agent": "WikiMindBot/1.0 (https://github.com/o0shred/Evidence-RAG-Pipeline)"
-            }
+            headers = {"User-Agent": USER_AGENT}
             async with aiohttp.ClientSession(headers=headers) as session:
                 stale_titles = await check_live_revisions(session, titles)
                 drift_count = len(stale_titles)
@@ -308,6 +308,7 @@ async def reconcile_loop():
     interval_seconds = interval_hours * 3600
 
     logger.info("Starting State Reconciliation Worker. Interval: %dh", interval_hours)
+    reconciler_health.save_snapshot(force=True)  # announce startup to the API
 
     while True:
         start_time = time.time()
