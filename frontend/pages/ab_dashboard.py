@@ -7,16 +7,15 @@ latency, and step count. Supports single-query comparison and batch CSV mode.
 
 import json
 import logging
-import os
 import time
 from typing import Any, Dict
 
 import requests
 import streamlit as st
 
-logger = logging.getLogger(__name__)
+from frontend.api_client import API_URL, REQUEST_TIMEOUT, api_headers
 
-API_URL = os.getenv("API_URL", "http://localhost:8000")
+logger = logging.getLogger(__name__)
 
 # Predefined strategy configurations for comparison
 STRATEGY_PRESETS = {
@@ -75,10 +74,16 @@ def _run_single_query(query: str, strategies: Dict[str, bool]) -> Dict[str, Any]
             f"{API_URL}/chat",
             json=payload,
             stream=True,
-            headers={"Accept": "text/event-stream"},
-            timeout=120,
+            headers=api_headers({"Accept": "text/event-stream"}),
+            timeout=REQUEST_TIMEOUT,
         )
         response.raise_for_status()
+
+        # Cache hit: the backend answers with plain JSON instead of an SSE stream.
+        if "application/json" in response.headers.get("content-type", ""):
+            result = response.json()
+            result["latency"] = round(time.monotonic() - start, 3)
+            return result
 
         client = sseclient.SSEClient(response)
         result = {}

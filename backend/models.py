@@ -71,6 +71,17 @@ class ChatRequest(BaseModel):
         return normalized
 
 
+class CompareConfig(QueryStrategies):
+    """One named strategy configuration for ``POST /chat/compare``."""
+
+    name: str = Field(
+        default="unknown",
+        min_length=1,
+        max_length=64,
+        description="Display name for this configuration.",
+    )
+
+
 class CompareRequest(BaseModel):
     """Request body for the ``POST /chat/compare`` endpoint.
 
@@ -84,11 +95,11 @@ class CompareRequest(BaseModel):
         max_length=2000,
         description="The user's natural language query.",
     )
-    configs: list[dict] = Field(
+    configs: list[CompareConfig] = Field(
         ...,
         min_length=2,
         max_length=5,
-        description="List of strategy config dicts, each with a 'name' key and strategy booleans. Max 5.",
+        description="Strategy configs, each with a 'name' and strategy booleans. Max 5.",
     )
 
     @field_validator("query")
@@ -103,78 +114,6 @@ class CompareRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Response Schemas
 # ---------------------------------------------------------------------------
-
-
-class SourceDocument(BaseModel):
-    """A single retrieved source document included in the response."""
-
-    title: str = Field(description="Wikipedia article title.")
-    content: str = Field(description="Extracted text content from the article.")
-    score: float = Field(description="Combined retrieval score (post-reranking).")
-    url: Optional[str] = Field(
-        default=None,
-        description="URL to the original Wikipedia article.",
-    )
-
-
-class RetrievalMetadata(BaseModel):
-    """Diagnostic metadata about the retrieval pipeline execution."""
-
-    cache_hit: bool = Field(
-        default=False,
-        description="Whether the response was served from the semantic cache.",
-    )
-    cache_similarity: Optional[float] = Field(
-        default=None,
-        description="Cosine similarity score if a cache hit occurred.",
-    )
-    retrieval_count: int = Field(
-        default=0,
-        description="Number of documents retrieved before reranking.",
-    )
-    rrf_candidates: int = Field(
-        default=0,
-        description="Number of candidates produced by RRF fusion.",
-    )
-    reranker_applied: bool = Field(
-        default=False,
-        description="Whether the cross-encoder reranker was applied.",
-    )
-    strategies_used: list[str] = Field(
-        default_factory=list,
-        description="List of query expansion strategies that were active.",
-    )
-    agent_steps: int = Field(
-        default=0,
-        description="Number of LangGraph state transitions in this request.",
-    )
-    hallucination_retries: int = Field(
-        default=0,
-        description="Number of hallucination check retries triggered.",
-    )
-
-    retrieval_status: str = Field(
-        default="unknown",
-        description="Retrieval outcome: ok, no_results, or unavailable.",
-    )
-    article_discovery_status: str = Field(
-        default="unknown",
-        description="Article discovery outcome: ok, no_match, or unavailable.",
-    )
-
-
-class ChatResponse(BaseModel):
-    """Response body for the ``POST /chat`` endpoint (non-streaming fallback)."""
-
-    answer: str = Field(description="The generated answer text.")
-    sources: list[SourceDocument] = Field(
-        default_factory=list,
-        description="Retrieved source documents used for generation.",
-    )
-    metadata: RetrievalMetadata = Field(
-        default_factory=RetrievalMetadata,
-        description="Diagnostic retrieval pipeline metadata.",
-    )
 
 
 class ServiceStatus(BaseModel):

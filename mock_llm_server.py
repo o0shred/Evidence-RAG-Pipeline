@@ -45,4 +45,5 @@ async def chat_completions(request: Request):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8080)
+    # Development stub: bind to loopback only, never to external interfaces.
+    uvicorn.run(app, host="127.0.0.1", port=8080)

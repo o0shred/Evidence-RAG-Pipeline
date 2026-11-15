@@ -9,7 +9,6 @@ FastAPI backend, and renders retrieved sources and execution metadata.
 
 import json
 import logging
-import os
 import time
 from typing import Any, Dict
 
@@ -17,12 +16,11 @@ import requests
 import sseclient
 import streamlit as st
 
+from frontend.api_client import API_URL, REQUEST_TIMEOUT, api_headers
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-# Constants
-API_URL = os.getenv("API_URL", "http://localhost:8000")
 
 
 def inject_llama_css():
@@ -240,7 +238,11 @@ def stream_chat_response(query: str, strategies: Dict[str, bool]):
         start_time = time.time()
         # Use requests to get the SSE stream
         response = requests.post(
-            f"{API_URL}/chat", json=payload, stream=True, headers={"Accept": "text/event-stream"}
+            f"{API_URL}/chat",
+            json=payload,
+            stream=True,
+            headers=api_headers({"Accept": "text/event-stream"}),
+            timeout=REQUEST_TIMEOUT,
         )
         response.raise_for_status()
 

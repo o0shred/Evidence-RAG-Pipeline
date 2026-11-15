@@ -50,15 +50,11 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
     cache_similarity_threshold: float = 0.92
     cache_ttl_static: int = 86400  # 24 hours in seconds
-    cache_ttl_dynamic: int = 3600  # 1 hour in seconds
 
     # --- Langfuse Observability -------------------------------------------
     langfuse_secret_key: str = ""
     langfuse_public_key: str = ""
     langfuse_host: str = "https://cloud.langfuse.com"
-
-    # --- Tavily Web Search ------------------------------------------------
-    tavily_api_key: str = ""
 
     # --- Retrieval Parameters ---------------------------------------------
     retrieval_top_k: int = 10
@@ -69,7 +65,6 @@ class Settings(BaseSettings):
     # --- Agent Graph Parameters ----------------------------------------------
     max_graph_steps: int = 12
     max_generation_docs: int = 5
-    tavily_max_results: int = 3
     max_hallucination_retries: int = 1
     max_answer_retries: int = 1
 

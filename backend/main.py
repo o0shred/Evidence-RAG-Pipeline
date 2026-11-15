@@ -6,14 +6,17 @@ metrics instrumentation, and cache-first query routing.
 """
 
 import asyncio
+import hmac
 import json
 import logging
 import time
+import uuid
 from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -26,6 +29,7 @@ from backend.models import (
     ChatRequest,
     CompareRequest,
     HealthResponse,
+    QueryStrategies,
     ServiceStatus,
 )
 
@@ -37,33 +41,89 @@ logger = logging.getLogger(__name__)
 _MAX_TRACES = 500
 _trace_log: deque = deque(maxlen=_MAX_TRACES)
 _rate_limit_windows: dict[str, deque] = {}
+_RATE_LIMIT_WINDOW_SECONDS = 60.0
+# Sweep idle clients once the table grows past this many entries so the
+# limiter's memory stays bounded no matter how many distinct IPs connect.
+_RATE_LIMIT_SWEEP_THRESHOLD = 1024
+
+# Strong references to fire-and-forget tasks (the event loop only keeps weak
+# references, so an unreferenced task can be garbage-collected mid-flight).
+_background_tasks: set[asyncio.Task] = set()
 
 
-def _check_request_access(request: Request):
-    """Apply optional API-key authentication and a bounded local rate limit."""
-    settings = get_settings()
-    if settings.api_key:
-        supplied = request.headers.get("x-api-key", "")
-        if supplied != settings.api_key:
-            return JSONResponse(status_code=401, content={"detail": "Invalid API key"})
+def _spawn_background(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
-    limit = max(0, settings.rate_limit_per_minute)
+
+def require_api_key(request: Request) -> None:
+    """Reject the request unless it carries the configured API key.
+
+    A no-op when ``API_KEY`` is unset (local development). The comparison is
+    constant-time so the key cannot be recovered through response timing.
+    """
+    expected = get_settings().api_key
+    if not expected:
+        return
+    supplied = request.headers.get("x-api-key", "")
+    if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Invalid API key")
+
+
+def _sweep_rate_limit_windows(now: float) -> None:
+    """Drop clients whose most recent request has left the window."""
+    stale = [
+        host
+        for host, window in _rate_limit_windows.items()
+        if not window or now - window[-1] >= _RATE_LIMIT_WINDOW_SECONDS
+    ]
+    for host in stale:
+        del _rate_limit_windows[host]
+
+
+def enforce_rate_limit(request: Request) -> None:
+    """Apply a per-client sliding-window rate limit (in-process)."""
+    limit = max(0, get_settings().rate_limit_per_minute)
     if limit == 0:
-        return None
+        return
 
     now = time.monotonic()
+    if len(_rate_limit_windows) > _RATE_LIMIT_SWEEP_THRESHOLD:
+        _sweep_rate_limit_windows(now)
+
     client_host = request.client.host if request.client else "unknown"
     window = _rate_limit_windows.setdefault(client_host, deque())
-    while window and now - window[0] >= 60:
+    while window and now - window[0] >= _RATE_LIMIT_WINDOW_SECONDS:
         window.popleft()
     if len(window) >= limit:
-        return JSONResponse(
+        raise HTTPException(
             status_code=429,
-            content={"detail": "Rate limit exceeded"},
+            detail="Rate limit exceeded",
             headers={"Retry-After": "60"},
         )
     window.append(now)
-    return None
+
+
+# Query endpoints cost LLM calls, so they are authenticated and rate limited.
+_query_access = [Depends(require_api_key), Depends(enforce_rate_limit)]
+# Dashboard data endpoints expose user queries and answers: authenticated.
+_dashboard_access = [Depends(require_api_key)]
+
+
+def _active_strategy_names(strategies: QueryStrategies) -> list[str]:
+    return [name for name, enabled in strategies.model_dump().items() if enabled]
+
+
+def _error_reference(context: str) -> str:
+    """Log the active exception with a short id and return that id.
+
+    Clients only ever see the id; exception text can contain hostnames,
+    credentials embedded in URLs, or provider responses.
+    """
+    error_id = uuid.uuid4().hex[:8]
+    logger.exception("%s [ref=%s]", context, error_id)
+    return error_id
 
 
 def _record_trace(
@@ -71,14 +131,12 @@ def _record_trace(
     final_state: dict,
     latency_ms: float,
     cache_hit: bool = False,
-    strategies: list = None,
+    strategies: list | None = None,
 ) -> None:
     """Record a query trace to the in-memory log for dashboard consumption."""
-    import datetime
-
     _trace_log.append(
         {
-            "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "query": query,
             "generation": final_state.get("generation", "")[:300],
             "latency_ms": round(latency_ms),
@@ -148,8 +206,6 @@ async def lifespan(app: FastAPI):
         logger.warning("Guardrails initialization failed (non-fatal): %s", exc)
 
     # Initialize Qdrant collections (chunk-level + article-level)
-    import asyncio
-
     from backend.article_index import init_article_collection
     from backend.qdrant_client import init_collection
 
@@ -221,6 +277,16 @@ if _dashboard_dir.is_dir():
 # ---------------------------------------------------------------------------
 
 
+def _unhealthy(name: str, exc: Exception) -> ServiceStatus:
+    """Report a failed dependency without leaking connection details.
+
+    ``/health`` is unauthenticated (container probes use it), and raw
+    exception text routinely includes internal hostnames and URLs.
+    """
+    logger.warning("Health check failed for %s: %s", name, exc)
+    return ServiceStatus(name=name, healthy=False, detail=f"unreachable ({type(exc).__name__})")
+
+
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
     """Detailed health check with per-component status.
@@ -238,7 +304,7 @@ async def health_check():
         latency = (time.monotonic() - start) * 1000
         components.append(ServiceStatus(name="redis", healthy=True, latency_ms=round(latency, 2)))
     except Exception as exc:
-        components.append(ServiceStatus(name="redis", healthy=False, detail=str(exc)))
+        components.append(_unhealthy("redis", exc))
 
     # Qdrant health — branch on local vs remote mode
     settings = get_settings()
@@ -260,7 +326,7 @@ async def health_check():
                 )
             )
         except Exception as exc:
-            components.append(ServiceStatus(name="qdrant", healthy=False, detail=str(exc)))
+            components.append(_unhealthy("qdrant", exc))
     else:
         try:
             import httpx
@@ -274,7 +340,7 @@ async def health_check():
                     ServiceStatus(name="qdrant", healthy=healthy, latency_ms=round(latency, 2))
                 )
         except Exception as exc:
-            components.append(ServiceStatus(name="qdrant", healthy=False, detail=str(exc)))
+            components.append(_unhealthy("qdrant", exc))
 
     # Langfuse health
     langfuse = get_langfuse_client()
@@ -287,7 +353,7 @@ async def health_check():
                 ServiceStatus(name="langfuse", healthy=auth_ok, latency_ms=round(latency, 2))
             )
         except Exception as exc:
-            components.append(ServiceStatus(name="langfuse", healthy=False, detail=str(exc)))
+            components.append(_unhealthy("langfuse", exc))
     else:
         components.append(ServiceStatus(name="langfuse", healthy=False, detail="Not configured"))
 
@@ -295,8 +361,8 @@ async def health_check():
     return HealthResponse(status=overall, components=components)
 
 
-@app.post("/chat")
-async def chat_endpoint(http_request: Request, request: ChatRequest):
+@app.post("/chat", dependencies=_query_access)
+async def chat_endpoint(request: ChatRequest):
     """Primary RAG chat endpoint with cache-first routing.
 
     Checks the dual-layer cache (L1 exact-match, then L2 semantic) before
@@ -304,14 +370,12 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
     Cache misses invoke the CRAG/Self-RAG state machine and stream the response
     via SSE.
     """
-    access_error = _check_request_access(http_request)
-    if access_error is not None:
-        return access_error
-
     query = request.query
+    strategy_flags = request.strategies.model_dump()
+    strategies_used = _active_strategy_names(request.strategies)
 
     # Cache-first: check L1 and L2 before running the agent
-    strategy_flags = request.strategies.model_dump()
+    lookup_start = time.monotonic()
     try:
         cached_response, cache_level = await cache_lookup(query, strategies=strategy_flags)
     except Exception as exc:
@@ -320,16 +384,17 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
 
     if cached_response is not None:
         logger.info("Serving cached response (level=%s) for: %s", cache_level, query[:60])
+        cached_metadata = cached_response.get("metadata", {})
         # Record trace for cache hits so dashboard metrics are accurate
         _record_trace(
             query=query,
             final_state={
                 "generation": cached_response.get("answer", ""),
-                **cached_response.get("metadata", {}),
+                **cached_metadata,
             },
-            latency_ms=0,
+            latency_ms=(time.monotonic() - lookup_start) * 1000,
             cache_hit=True,
-            strategies=[k for k, v in strategy_flags.items() if v],
+            strategies=strategies_used,
         )
         return JSONResponse(
             content={
@@ -338,11 +403,9 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                 "metadata": {
                     "cache_hit": True,
                     "cache_level": cache_level,
-                    "strategies_used": [k for k, v in strategy_flags.items() if v],
-                    "retrieval_status": cached_response.get("metadata", {}).get(
-                        "retrieval_status", "unknown"
-                    ),
-                    "article_discovery_status": cached_response.get("metadata", {}).get(
+                    "strategies_used": strategies_used,
+                    "retrieval_status": cached_metadata.get("retrieval_status", "unknown"),
+                    "article_discovery_status": cached_metadata.get(
                         "article_discovery_status", "unknown"
                     ),
                     "agent_steps": 0,
@@ -352,46 +415,19 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
 
     # Cache miss: Stream from LangGraph
     async def sse_generator():
-        from backend.agent import AgentState, agent_app
-        from backend.llmops import get_langfuse_handler
+        from backend.agent import agent_app, build_initial_state
+        from backend.llmops import get_langfuse_run_config
 
         _sse_start_time = time.time()
 
-        initial_state: AgentState = {
-            "query": query,
-            "expanded_queries": [],
-            "target_articles": [],
-            "documents": [],
-            "web_snippets": [],
-            "generation": "",
-            "retrieval_grade": "",
-            "hallucination_grade": "",
-            "answer_grade": "",
-            "steps": 0,
-            "active_strategies": request.strategies,
-            "hallucination_retries": 0,
-            "answer_retries": 0,
-            "article_discovery_failed": False,
-            "article_discovery_status": "unknown",
-            "retrieval_status": "unknown",
-            "citation_map": {},
-            "provenance_score": 0.0,
-            "attribution": "unknown",
-            "guardrails_applied": False,
-        }
+        initial_state = build_initial_state(query, request.strategies)
 
-        # Setup Langfuse callbacks for per-query tracing
-        config = {}
-        handler = get_langfuse_handler(
+        # Per-query Langfuse tracing ({} when Langfuse is not configured)
+        config = get_langfuse_run_config(
             trace_name="wikimind_query",
             session_id=f"session_{int(time.time())}",
-            metadata={
-                "query": query[:100],
-                "strategies": list(k for k, v in request.strategies.model_dump().items() if v),
-            },
+            metadata={"query": query[:100], "strategies": strategies_used},
         )
-        if handler:
-            config = {"callbacks": [handler]}
 
         logger.info("Invoking LangGraph agent pipeline for: %s", query[:60])
 
@@ -443,9 +479,7 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                     "sources": formatted_sources,
                     "metadata": {
                         "cache_hit": False,
-                        "strategies_used": list(
-                            k for k, v in request.strategies.model_dump().items() if v
-                        ),
+                        "strategies_used": strategies_used,
                         "agent_steps": current_state.get("steps", 0),
                         "expanded_queries": current_state.get("expanded_queries", []),
                         "provenance_score": current_state.get("provenance_score", 0.0),
@@ -467,9 +501,7 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                     and "Error generating response" not in answer_text
                 )
                 if is_cacheable:
-                    asyncio.create_task(
-                        cache_store(query, final_response, strategies=strategy_flags)
-                    )
+                    _spawn_background(cache_store(query, final_response, strategies=strategy_flags))
 
                 # Record trace for dashboard
                 trace_latency = (time.time() - _sse_start_time) * 1000
@@ -477,16 +509,13 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                     query=query,
                     final_state=current_state,
                     latency_ms=trace_latency,
-                    strategies=list(k for k, v in request.strategies.model_dump().items() if v),
+                    strategies=strategies_used,
                 )
 
                 yield {"event": "final", "data": json.dumps(final_response)}
 
-        except Exception as exc:
-            import uuid as _uuid
-
-            error_id = str(_uuid.uuid4())[:8]
-            logger.error("Error during LangGraph streaming [%s]: %s", error_id, exc)
+        except Exception:
+            error_id = _error_reference("Error during LangGraph streaming")
             yield {
                 "event": "error",
                 "data": json.dumps(
@@ -497,74 +526,36 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
     return EventSourceResponse(sse_generator())
 
 
-@app.post("/chat/compare")
-async def chat_compare(request: Request, compare_req: CompareRequest):
+@app.post("/chat/compare", dependencies=_query_access)
+async def chat_compare(compare_req: CompareRequest):
     """Run a query through multiple strategy configurations for A/B comparison.
 
     Accepts a query and a list of named strategy configs, executes the pipeline
     sequentially for each, and returns all results in a single response.
     """
-    access_error = _check_request_access(request)
-    if access_error is not None:
-        return access_error
-
-    from backend.llmops import get_langfuse_handler
-    from backend.models import QueryStrategies
+    from backend.agent import agent_app, build_initial_state
+    from backend.llmops import get_langfuse_run_config
 
     results = []
     for config in compare_req.configs:
-        config_name = config.get("name", "unknown")
-        strategies = QueryStrategies(
-            multi_query=config.get("multi_query", False),
-            hyde=config.get("hyde", False),
-            step_back=config.get("step_back", False),
-            decomposition=config.get("decomposition", False),
-            page_index=config.get("page_index", False),
-            knowledge_graph=config.get("knowledge_graph", False),
-        )
+        config_name = config.name
+        strategies = QueryStrategies(**config.model_dump(exclude={"name"}))
+        initial_state = build_initial_state(compare_req.query, strategies)
 
-        initial_state = {
-            "query": compare_req.query,
-            "expanded_queries": [],
-            "target_articles": [],
-            "documents": [],
-            "web_snippets": [],
-            "generation": "",
-            "retrieval_grade": "",
-            "hallucination_grade": "",
-            "answer_grade": "",
-            "steps": 0,
-            "active_strategies": strategies,
-            "hallucination_retries": 0,
-            "answer_retries": 0,
-            "citation_map": {},
-            "provenance_score": 0.0,
-            "attribution": "unknown",
-            "guardrails_applied": False,
-            "article_discovery_failed": False,
-            "article_discovery_status": "unknown",
-            "retrieval_status": "unknown",
-        }
-
-        import time as time_mod
-
-        from backend.agent import agent_app
-
-        # Langfuse trace per config
-        handler = get_langfuse_handler(
+        # Langfuse trace per config ({} when Langfuse is not configured)
+        invoke_config = get_langfuse_run_config(
             trace_name=f"compare_{config_name}",
-            session_id=f"compare_{int(time_mod.time())}",
+            session_id=f"compare_{int(time.time())}",
             metadata={"query": compare_req.query[:100], "config": config_name},
         )
-        invoke_config = {"callbacks": [handler]} if handler else {}
 
-        start = time_mod.monotonic()
+        start = time.monotonic()
         try:
             final_state = await asyncio.wait_for(
                 agent_app.ainvoke(initial_state, config=invoke_config),
                 timeout=get_settings().request_timeout_seconds,
             )
-            latency = time_mod.monotonic() - start
+            latency = time.monotonic() - start
 
             sources = [
                 {
@@ -594,16 +585,18 @@ async def chat_compare(request: Request, compare_req: CompareRequest):
                     "latency": round(latency, 3),
                 }
             )
-        except Exception as exc:
-            latency = time_mod.monotonic() - start
+        except Exception:
+            latency = time.monotonic() - start
+            error_id = _error_reference(f"Compare run failed for config '{config_name}'")
+            message = f"An internal error occurred. Reference: {error_id}"
             results.append(
                 {
                     "config_name": config_name,
-                    "answer": f"Error: {exc}",
+                    "answer": f"Error: {message}",
                     "sources": [],
                     "metadata": {},
                     "latency": round(latency, 3),
-                    "error": str(exc),
+                    "error": message,
                 }
             )
 
@@ -615,7 +608,7 @@ async def chat_compare(request: Request, compare_req: CompareRequest):
 # ---------------------------------------------------------------------------
 
 
-@app.get("/api/metrics")
+@app.get("/api/metrics", dependencies=_dashboard_access)
 async def api_metrics():
     """Aggregated dashboard metrics from the in-memory trace log."""
     traces = list(_trace_log)
@@ -681,7 +674,7 @@ async def api_metrics():
     }
 
 
-@app.get("/api/traces")
+@app.get("/api/traces", dependencies=_dashboard_access)
 async def api_traces(limit: int = 100):
     """Return the last N query traces for the dashboard."""
     limit = max(1, min(limit, 500))  # Cap to prevent abuse
@@ -689,7 +682,7 @@ async def api_traces(limit: int = 100):
     return {"traces": list(reversed(traces[-limit:]))}
 
 
-@app.get("/api/eval-results")
+@app.get("/api/eval-results", dependencies=_dashboard_access)
 async def api_eval_results():
     """Return evaluation benchmark results if available.
 
@@ -701,12 +694,11 @@ async def api_eval_results():
     if not results_dir.is_dir():
         return {"results": []}
 
-    import json as json_mod
-
     results = []
-    for f in sorted(results_dir.glob("*.json"), reverse=True):
+    # Only the 10 most recent runs are returned, so only those are parsed.
+    for f in sorted(results_dir.glob("*.json"), reverse=True)[:10]:
         try:
-            data = json_mod.loads(f.read_text(encoding="utf-8"))
+            data = json.loads(f.read_text(encoding="utf-8"))
             # Normalize keys for dashboard compatibility
             agg = data.get("aggregates", data.get("aggregate", {}))
             # Normalize metric names: evaluator uses 'mean_answer_accuracy'
@@ -726,36 +718,31 @@ async def api_eval_results():
             results.append(normalized)
         except Exception:
             continue
-    return {"results": results[:10]}  # last 10 benchmark runs
+    return {"results": results}
 
 
-@app.get("/api/pipeline-health")
+@app.get("/api/pipeline-health", dependencies=_dashboard_access)
 async def api_pipeline_health():
     """Return health status of data pipeline workers (updater + reconciler).
 
-    Exposes DLQ sizes, heartbeat timestamps, event counts, drift metrics,
-    and consecutive failure counts for monitoring self-healing behavior.
+    The workers run as separate processes, so their state is read from the
+    heartbeat snapshots they write to the shared ``data/`` directory. Exposes
+    DLQ sizes, heartbeat timestamps, event counts, drift metrics, and
+    consecutive failure counts for monitoring self-healing behavior.
     """
-    workers = []
+    from data_pipeline.pipeline_health import read_health_snapshot
 
-    try:
-        from data_pipeline.wiki_updater import get_updater_health
+    workers = [
+        await asyncio.to_thread(read_health_snapshot, name)
+        for name in ("wiki-updater", "reconciler")
+    ]
 
-        workers.append(get_updater_health())
-    except Exception as exc:
-        workers.append({"worker": "wiki-updater", "status": "unavailable", "error": str(exc)})
-
-    try:
-        from data_pipeline.reconciler import get_reconciler_health
-
-        workers.append(get_reconciler_health())
-    except Exception as exc:
-        workers.append({"worker": "reconciler", "status": "unavailable", "error": str(exc)})
-
-    overall = "healthy"
-    for w in workers:
-        if w.get("status") == "degraded":
-            overall = "degraded"
-            break
+    statuses = {w.get("status") for w in workers}
+    if "degraded" in statuses:
+        overall = "degraded"
+    elif statuses == {"unknown"}:
+        overall = "unknown"
+    else:
+        overall = "healthy"
 
     return {"status": overall, "workers": workers}

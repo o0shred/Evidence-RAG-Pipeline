@@ -8,9 +8,10 @@ All module-level side effects have been eliminated; initialization is deferred
 to explicit function calls during the FastAPI lifespan startup.
 """
 
+import functools
 import logging
 from functools import lru_cache
-from typing import Optional
+from typing import Any, Optional
 
 from langfuse import Langfuse, observe
 from langfuse.langchain import CallbackHandler as LangfuseCallbackHandler
@@ -78,40 +79,54 @@ def init_observability() -> None:
         logger.warning("Langfuse connection check failed: %s", exc)
 
 
-def get_langfuse_handler(**kwargs) -> Optional[LangfuseCallbackHandler]:
-    """Create a LangfuseCallbackHandler for LangChain/LangGraph tracing.
-
-    Returns a handler that instruments all LLM calls with Langfuse traces.
-    Returns None when Langfuse credentials are not configured.
-
-    Args:
-        **kwargs: Extra arguments passed to LangfuseCallbackHandler
-                  (e.g., session_id, user_id, trace_name).
-
-    Returns:
-        Optional[LangfuseCallbackHandler]: Handler or None.
-    """
+def _langfuse_configured() -> bool:
+    """Whether real Langfuse credentials are present."""
     from backend.config import get_settings
 
     settings = get_settings()
+    return bool(
+        settings.langfuse_secret_key
+        and settings.langfuse_public_key
+        and "placeholder" not in settings.langfuse_secret_key
+    )
 
-    if (
-        not settings.langfuse_secret_key
-        or not settings.langfuse_public_key
-        or "placeholder" in settings.langfuse_secret_key
-    ):
-        return None
+
+def get_langfuse_run_config(
+    trace_name: str,
+    session_id: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> dict[str, Any]:
+    """Build a LangChain/LangGraph run config that traces to Langfuse.
+
+    Returns ``{}`` when Langfuse is not configured, so the result can always
+    be passed straight to ``ainvoke``/``astream`` as ``config=``.
+
+    In the Langfuse v3+ SDK the callback handler no longer accepts
+    credentials or trace attributes; it binds to the already-initialized
+    client by public key, and the trace name / session are supplied through
+    reserved ``langfuse_*`` metadata keys on the run config.
+
+    Args:
+        trace_name: Name shown for the trace in Langfuse.
+        session_id: Optional session identifier used to group traces.
+        metadata: Optional extra metadata attached to the trace.
+    """
+    if not _langfuse_configured() or get_langfuse_client() is None:
+        return {}
+
+    from backend.config import get_settings
 
     try:
-        return LangfuseCallbackHandler(
-            secret_key=settings.langfuse_secret_key,
-            public_key=settings.langfuse_public_key,
-            host=settings.langfuse_host,
-            **kwargs,
-        )
+        handler = LangfuseCallbackHandler(public_key=get_settings().langfuse_public_key)
     except Exception as exc:
         logger.warning("Failed to create Langfuse handler: %s", exc)
-        return None
+        return {}
+
+    run_metadata: dict[str, Any] = dict(metadata or {})
+    run_metadata["langfuse_trace_name"] = trace_name
+    if session_id:
+        run_metadata["langfuse_session_id"] = session_id
+    return {"callbacks": [handler], "run_name": trace_name, "metadata": run_metadata}
 
 
 def push_eval_scores(
@@ -134,9 +149,13 @@ def push_eval_scores(
         return
 
     try:
-        trace = client.trace(name=trace_name, metadata=metadata or {})
-        for metric_name, value in scores.items():
-            trace.score(name=metric_name, value=value)
+        # Langfuse v3+ has no ``client.trace()``: open a span (which creates
+        # the trace) and attach the scores to it.
+        with client.start_as_current_observation(
+            name=trace_name, as_type="span", metadata=metadata or {}
+        ):
+            for metric_name, value in scores.items():
+                client.score_current_trace(name=metric_name, value=float(value))
         client.flush()
         logger.info("Pushed %d eval scores to Langfuse trace '%s'.", len(scores), trace_name)
     except Exception as exc:
@@ -174,13 +193,39 @@ def get_guardrails() -> Optional[LLMRails]:
         return None
 
 
-@observe(as_type="generation")
+def _observe_when_configured(**observe_kwargs):
+    """Apply Langfuse ``@observe`` only when credentials are configured.
+
+    A bare ``@observe`` builds a default Langfuse client even with no keys
+    set, which then tries to export every call (including the user's query
+    and the retrieved context) to the Langfuse cloud endpoint and logs a 401
+    for each batch. Without credentials the function must run untraced.
+    """
+
+    def decorator(fn):
+        observed = None
+
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            nonlocal observed
+            if not _langfuse_configured() or get_langfuse_client() is None:
+                return await fn(*args, **kwargs)
+            if observed is None:
+                observed = observe(**observe_kwargs)(fn)
+            return await observed(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
+@_observe_when_configured(as_type="generation")
 async def safe_generate(query: str, context: str = "") -> Optional[str]:
     """Apply NeMo Guardrails to the outgoing generation request.
 
     Evaluates the query against predefined safety and topical rails, then
-    generates a response. The ``@observe`` decorator logs the full trace
-    to Langfuse automatically.
+    generates a response. When Langfuse is configured, the call is traced
+    as a generation.
 
     Returns the generated response string, or None if guardrails are
     unavailable or generation fails. Callers should fall back to direct
