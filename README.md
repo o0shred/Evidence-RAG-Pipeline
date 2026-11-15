@@ -106,7 +106,9 @@ flowchart TD
 - Grounding-check failures fail closed.
 - Ungrounded answers become abstentions after the retry budget.
 - Retrieved text is explicitly marked as untrusted evidence.
-- Optional `API_KEY`, rate limiting, and request deadlines protect chat routes.
+- Optional `API_KEY`, rate limiting, and request deadlines protect chat routes;
+  the same key protects the dashboard data endpoints.
+- Error responses carry a reference id only; exception details stay in server logs.
 
 ## Repository layout
 
@@ -166,6 +168,17 @@ Qdrant, Redis Stack, Langfuse, and PostgreSQL. Image tags can be overridden
 with `QDRANT_IMAGE`, `REDIS_IMAGE`, `LANGFUSE_IMAGE`, and
 `POSTGRES_IMAGE`.
 
+Qdrant, Redis, and Langfuse have no authentication in this setup, so their
+ports are published on `127.0.0.1` only. The backend (`8000`) and frontend
+(`8501`) are published on all interfaces. The Langfuse secrets in the compose
+file are development defaults; override `LANGFUSE_NEXTAUTH_SECRET`,
+`LANGFUSE_SALT`, `LANGFUSE_ADMIN_PASSWORD`, `LANGFUSE_PUBLIC_KEY`, and
+`LANGFUSE_SECRET_KEY` in `.env` before sharing a deployment.
+
+The frontend image installs only the `frontend` dependency group (Streamlit
+and an HTTP client), not the backend's ML stack. The updater and reconciler
+share `./data` with the backend for DLQ persistence and health snapshots.
+
 ## API
 
 ### `POST /chat`
@@ -197,13 +210,19 @@ flags, including `knowledge_graph`, are preserved.
 
 ### Operational endpoints
 
-- `GET /health` — Qdrant, Redis, and Langfuse status and latency.
+- `GET /health` — Qdrant, Redis, and Langfuse status and latency (always open;
+  used by container health checks, reports no connection details).
 - `GET /api/metrics` — in-process dashboard aggregates.
 - `GET /api/traces?limit=100` — bounded trace history.
-- `GET /api/pipeline-health` — updater and reconciler health/DLQ state.
-- `GET /api/eval-results` — stored benchmark reports.
+- `GET /api/pipeline-health` — updater and reconciler health/DLQ state, read
+  from the heartbeat snapshots the workers write to `data/`.
+- `GET /api/eval-results` — the ten most recent stored benchmark reports.
+- `GET /metrics` — Prometheus metrics (unauthenticated; keep it off the public
+  network).
 
-If `API_KEY` is set, send it as `X-API-Key` on chat routes. Set
+If `API_KEY` is set, send it as `X-API-Key` on the chat routes and on every
+`/api/*` route. The Streamlit frontend forwards `API_KEY` from its environment,
+and the dashboard at `/dashboard` asks for the key once per browser tab. Set
 `RATE_LIMIT_PER_MINUTE=0` only for controlled local testing.
 
 ## Testing
@@ -218,8 +237,11 @@ python -m data_pipeline.verify_pipeline
 ```
 
 The unit suite covers local deletion forwarding, latest-state payload metadata,
-citation rejection, hallucination abstention routing, cache partitioning, and
-request validation. The verification suite supports local embedded Qdrant and
+citation rejection, hallucination abstention routing, cache partitioning,
+request validation, API-key enforcement, rate limiting, error-detail
+redaction, the pure-Redis semantic cache, concurrent retrieval and query
+expansion, Langfuse wiring, and worker health snapshots. It needs no running
+services. The verification suite supports local embedded Qdrant and
 remote Qdrant; Redis is required for the cache integration cases.
 
 When validating an existing embedded dataset, run the verifier with
@@ -245,11 +267,19 @@ every deployment.
   derived indexes; failures go to the DLQ and are retried.
 - Dashboard traces are process-local and reset on restart; Langfuse/Prometheus
   are the durable observability paths.
-- Pure-Redis semantic matching is bounded and O(n); RedisVL is preferred at
-  larger cache sizes.
+- Pure-Redis semantic matching is bounded and O(n); RedisVL (used
+  automatically when Redis Stack is available) is preferred at larger cache
+  sizes.
+- Every processed live edit advances the cache generation, so while the
+  updater is running the answer cache is invalidated continuously.
+- The rate limiter and trace log are per-process; run one backend worker or
+  put a shared limiter in front of several.
 - Embedded Qdrant is convenient for development but is not the recommended
   deployment mode once the collection grows beyond a small test corpus.
 - Production deployments should set `API_KEY` and use an ingress or gateway.
+
+See [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md) for the latest audit findings,
+measurements, and open items.
 
 ## License
 
