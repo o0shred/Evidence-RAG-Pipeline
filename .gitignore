@@ -52,3 +52,5 @@ storage/
 .qdrant-initialized
 
 CODE_REVIEW_REPORT*.md
+# Personal notes (not part of the project)
+interview-prep/
