@@ -320,7 +320,12 @@ def test_initial_state_covers_every_agent_state_field():
 
 
 def test_llm_clients_are_reused_per_configuration(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    settings = _settings(
+        openrouter_model="test-model",
+        openrouter_api_key="test-key",
+        llm_base_url="http://127.0.0.1:1/v1",
+    )
+    monkeypatch.setattr(backend_agent, "get_settings", lambda: settings)
     backend_agent._get_llm.cache_clear()
     try:
         first = backend_agent._get_llm(temperature=0.0, max_tokens=20)
