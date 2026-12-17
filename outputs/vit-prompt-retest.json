@@ -1,0 +1,172 @@
+[
+  {
+    "number": 5,
+    "query": "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1].",
+    "passed": true,
+    "seconds": 11.01,
+    "expected_terms": [
+      [
+        "Kothri Kalan"
+      ],
+      [
+        "Sehore"
+      ],
+      [
+        "Madhya Pradesh"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "VIT Bhopal University is located in Kothri Kalan, Sehore district, Madhya Pradesh, India [1].",
+      "sources": [
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+          "score": 0.9989485144615173,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        },
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+          "score": 0.9981682300567627,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1]."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+        },
+        "2": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "VIT Bhopal University is located in Kothri Kalan, Sehore district, Madhya Pradesh, India [1].",
+          "sources": [
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+              "score": 0.9989485144615173,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            },
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+              "score": 0.9981682300567627,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1]."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+            },
+            "2": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+            }
+          }
+        }
+      }
+    ]
+  }
+]

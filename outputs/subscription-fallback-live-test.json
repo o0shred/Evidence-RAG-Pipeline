@@ -1,0 +1,252 @@
+[
+  {
+    "mode": "fallback",
+    "query": "Explain how binary search finds a number in a sorted list.",
+    "seconds": 37.09,
+    "response": {
+      "answer": "**AI fallback \u2014 not verified against the Wikipedia index.**\n\nBinary search compares the target number with the middle item in a sorted list. If they differ, it repeats the search in the half where the target could be, discarding the other half. It continues until it finds the number or no items remain.",
+      "sources": [],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 5,
+        "expanded_queries": [
+          "Explain how binary search finds a number in a sorted list."
+        ],
+        "provenance_score": 0.0,
+        "attribution": "external_model_fallback",
+        "guardrails_applied": false,
+        "fallback_status": "used",
+        "answer_provider": "codex_subscription",
+        "answer_model": "codex-default",
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {}
+    },
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate_from_web",
+          "steps": 5,
+          "status": "Completed node: generate_from_web"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "**AI fallback \u2014 not verified against the Wikipedia index.**\n\nBinary search compares the target number with the middle item in a sorted list. If they differ, it repeats the search in the half where the target could be, discarding the other half. It continues until it finds the number or no items remain.",
+          "sources": [],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 5,
+            "expanded_queries": [
+              "Explain how binary search finds a number in a sorted list."
+            ],
+            "provenance_score": 0.0,
+            "attribution": "external_model_fallback",
+            "guardrails_applied": false,
+            "fallback_status": "used",
+            "answer_provider": "codex_subscription",
+            "answer_model": "codex-default",
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {}
+        }
+      }
+    ]
+  },
+  {
+    "mode": "rag",
+    "query": "Who founded Vellore Institute of Technology, and in what year? Use one citation such as [1].",
+    "seconds": 10.72,
+    "response": {
+      "answer": "Govindasamy Viswanathan founded Vellore Institute of Technology in 1984 [2].",
+      "sources": [
+        {
+          "title": "G. Viswanathan",
+          "content": "Govindasamy Viswanathan (born 8 December 1938) is an Indian politician and the founder and chancellor of Vellore Institute of Technology in India.",
+          "score": 0.9975278973579407,
+          "url": "https://en.wikipedia.org/wiki/G._Viswanathan"
+        },
+        {
+          "title": "Vellore Institute of Technology",
+          "content": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renamed VIT University.\n\n\n== Rankings ==",
+          "score": 0.9891358613967896,
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "Who founded Vellore Institute of Technology, and in what year? Use one citation such as [1]."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "fallback_status": "not_needed",
+        "answer_provider": "rag",
+        "answer_model": "",
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "G. Viswanathan",
+          "url": "https://en.wikipedia.org/wiki/G._Viswanathan",
+          "content_preview": "Govindasamy Viswanathan (born 8 December 1938) is an Indian politician and the founder and chancellor of Vellore Institute of Technology in India."
+        },
+        "2": {
+          "title": "Vellore Institute of Technology",
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+          "content_preview": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renam"
+        }
+      }
+    },
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "Govindasamy Viswanathan founded Vellore Institute of Technology in 1984 [2].",
+          "sources": [
+            {
+              "title": "G. Viswanathan",
+              "content": "Govindasamy Viswanathan (born 8 December 1938) is an Indian politician and the founder and chancellor of Vellore Institute of Technology in India.",
+              "score": 0.9975278973579407,
+              "url": "https://en.wikipedia.org/wiki/G._Viswanathan"
+            },
+            {
+              "title": "Vellore Institute of Technology",
+              "content": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renamed VIT University.\n\n\n== Rankings ==",
+              "score": 0.9891358613967896,
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "Who founded Vellore Institute of Technology, and in what year? Use one citation such as [1]."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "fallback_status": "not_needed",
+            "answer_provider": "rag",
+            "answer_model": "",
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "G. Viswanathan",
+              "url": "https://en.wikipedia.org/wiki/G._Viswanathan",
+              "content_preview": "Govindasamy Viswanathan (born 8 December 1938) is an Indian politician and the founder and chancellor of Vellore Institute of Technology in India."
+            },
+            "2": {
+              "title": "Vellore Institute of Technology",
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+              "content_preview": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renam"
+            }
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,892 @@
+[
+  {
+    "number": 1,
+    "query": "Who founded Vellore Institute of Technology (VIT), in what year, and what was its original name? Cite the indexed sources.",
+    "passed": true,
+    "seconds": 30.08,
+    "expected_terms": [
+      [
+        "Viswanathan"
+      ],
+      [
+        "1984"
+      ],
+      [
+        "Vellore Engineering College"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "Vellore Institute of Technology (VIT) was founded by G. Viswanathan in 1984 as Vellore Engineering College [1]. It was later established under Section 3 of the University Grants Commission Act, 1956, and in 2001 it was granted deemed university status [1].",
+      "sources": [
+        {
+          "title": "Vellore Institute of Technology",
+          "content": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renamed VIT University.\n\n\n== Rankings ==",
+          "score": 0.9992228746414185,
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+        },
+        {
+          "title": "Vellore Institute of Technology",
+          "content": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and Bengaluru in India, and an international campus in Mauritius.",
+          "score": 0.9794287085533142,
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+        },
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+          "score": 0.9764617085456848,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "Who founded Vellore Institute of Technology (VIT), in what year, and what was its original name? Cite the indexed sources."
+        ],
+        "provenance_score": 0.67,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "Vellore Institute of Technology",
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+          "content_preview": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renam"
+        },
+        "2": {
+          "title": "Vellore Institute of Technology",
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+          "content_preview": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and "
+        },
+        "3": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "Vellore Institute of Technology (VIT) was founded by G. Viswanathan in 1984 as Vellore Engineering College [1]. It was later established under Section 3 of the University Grants Commission Act, 1956, and in 2001 it was granted deemed university status [1].",
+          "sources": [
+            {
+              "title": "Vellore Institute of Technology",
+              "content": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renamed VIT University.\n\n\n== Rankings ==",
+              "score": 0.9992228746414185,
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+            },
+            {
+              "title": "Vellore Institute of Technology",
+              "content": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and Bengaluru in India, and an international campus in Mauritius.",
+              "score": 0.9794287085533142,
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+            },
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+              "score": 0.9764617085456848,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "Who founded Vellore Institute of Technology (VIT), in what year, and what was its original name? Cite the indexed sources."
+            ],
+            "provenance_score": 0.67,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "Vellore Institute of Technology",
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+              "content_preview": "== History ==\nVIT was founded in 1984 by G. Viswanathan as a self-financing institution called Vellore Engineering College. It was later established under Section 3 of the [[University Grants Commission Act, 1956]], and in 2001 it was granted deemed university status. In September 2006, it was renam"
+            },
+            "2": {
+              "title": "Vellore Institute of Technology",
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+              "content_preview": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and "
+            },
+            "3": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "number": 2,
+    "query": "Where is Vellore Institute of Technology (VIT) located, and in which Indian state? Cite the indexed sources.",
+    "passed": true,
+    "seconds": 11.22,
+    "expected_terms": [
+      [
+        "Vellore"
+      ],
+      [
+        "Tamil Nadu"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "Vellore Institute of Technology (VIT) is located in Vellore, Tamil Nadu, India [1]. It also has campuses in Chennai and other locations, including an international campus in Mauritius [1].",
+      "sources": [
+        {
+          "title": "Vellore Institute of Technology",
+          "content": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and Bengaluru in India, and an international campus in Mauritius.",
+          "score": 0.9997521042823792,
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+        },
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+          "score": 0.9991998076438904,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        },
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+          "score": 0.9546980261802673,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "Where is Vellore Institute of Technology (VIT) located, and in which Indian state? Cite the indexed sources."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "parametric_risk",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "Vellore Institute of Technology",
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+          "content_preview": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and "
+        },
+        "2": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+        },
+        "3": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "Vellore Institute of Technology (VIT) is located in Vellore, Tamil Nadu, India [1]. It also has campuses in Chennai and other locations, including an international campus in Mauritius [1].",
+          "sources": [
+            {
+              "title": "Vellore Institute of Technology",
+              "content": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and Bengaluru in India, and an international campus in Mauritius.",
+              "score": 0.9997521042823792,
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+            },
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+              "score": 0.9991998076438904,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            },
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+              "score": 0.9546980261802673,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "Where is Vellore Institute of Technology (VIT) located, and in which Indian state? Cite the indexed sources."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "parametric_risk",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "Vellore Institute of Technology",
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+              "content_preview": "Vellore Institute of Technology (VIT) is a private deemed university in Vellore, Tamil Nadu, India.\nThe institution offers undergraduate and postgraduate programmes. It has campuses in Vellore and Chennai and three sister universities as distinct state private universities in Amaravati, Bhopal, and "
+            },
+            "2": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+            },
+            "3": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "number": 3,
+    "query": "What is Riviera at Vellore Institute of Technology, and in which month is it usually held? Cite the indexed sources.",
+    "passed": true,
+    "seconds": 11.14,
+    "expected_terms": [
+      [
+        "sport"
+      ],
+      [
+        "cultural"
+      ],
+      [
+        "February"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology [1]. It is a 4-day event that consists of sports competitions, social and cultural events, and concerts [1]. The festival is usually held in February [2].",
+      "sources": [
+        {
+          "title": "Riviera (festival)",
+          "content": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology. It is an International 4-day event that consists of sports competitions, social and cultural events along with concerts. The 2016 edition of Riviera witnessed a footfall of more than 30,000 students from over 650 colleges from across the country. It is organised primarily by the students of the college. It has a wide variety of competitions and events, which range from dramatic, literary, musical, dance,",
+          "score": 0.9956725835800171,
+          "url": "https://en.wikipedia.org/wiki/Riviera_(festival)"
+        },
+        {
+          "title": "Vellore Institute of Technology",
+          "content": "== Culture ==\nRiviera\nRiviera is the annual international sports and cultural festival of VIT Vellore campus, held in February. The 2025 edition was reported to feature around 45,000 students from 80 universities and colleges across 26 countries. The festival includes sports tournaments, cultural competitions, pro-shows, and social-awareness events.\nVibrance",
+          "score": 0.9921895265579224,
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "What is Riviera at Vellore Institute of Technology, and in which month is it usually held? Cite the indexed sources."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "Riviera (festival)",
+          "url": "https://en.wikipedia.org/wiki/Riviera_(festival)",
+          "content_preview": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology. It is an International 4-day event that consists of sports competitions, social and cultural events along with concerts. The 2016 edition of Riviera witnessed a footfall of more than 30,000 stude"
+        },
+        "2": {
+          "title": "Vellore Institute of Technology",
+          "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+          "content_preview": "== Culture ==\nRiviera\nRiviera is the annual international sports and cultural festival of VIT Vellore campus, held in February. The 2025 edition was reported to feature around 45,000 students from 80 universities and colleges across 26 countries. The festival includes sports tournaments, cultural co"
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology [1]. It is a 4-day event that consists of sports competitions, social and cultural events, and concerts [1]. The festival is usually held in February [2].",
+          "sources": [
+            {
+              "title": "Riviera (festival)",
+              "content": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology. It is an International 4-day event that consists of sports competitions, social and cultural events along with concerts. The 2016 edition of Riviera witnessed a footfall of more than 30,000 students from over 650 colleges from across the country. It is organised primarily by the students of the college. It has a wide variety of competitions and events, which range from dramatic, literary, musical, dance,",
+              "score": 0.9956725835800171,
+              "url": "https://en.wikipedia.org/wiki/Riviera_(festival)"
+            },
+            {
+              "title": "Vellore Institute of Technology",
+              "content": "== Culture ==\nRiviera\nRiviera is the annual international sports and cultural festival of VIT Vellore campus, held in February. The 2025 edition was reported to feature around 45,000 students from 80 universities and colleges across 26 countries. The festival includes sports tournaments, cultural competitions, pro-shows, and social-awareness events.\nVibrance",
+              "score": 0.9921895265579224,
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "What is Riviera at Vellore Institute of Technology, and in which month is it usually held? Cite the indexed sources."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "Riviera (festival)",
+              "url": "https://en.wikipedia.org/wiki/Riviera_(festival)",
+              "content_preview": "Riviera is the Annual International Sports and Cultural Carnival of the Vellore Institute of Technology. It is an International 4-day event that consists of sports competitions, social and cultural events along with concerts. The 2016 edition of Riviera witnessed a footfall of more than 30,000 stude"
+            },
+            "2": {
+              "title": "Vellore Institute of Technology",
+              "url": "https://en.wikipedia.org/wiki/Vellore_Institute_of_Technology",
+              "content_preview": "== Culture ==\nRiviera\nRiviera is the annual international sports and cultural festival of VIT Vellore campus, held in February. The 2025 edition was reported to feature around 45,000 students from 80 universities and colleges across 26 countries. The festival includes sports tournaments, cultural co"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "number": 4,
+    "query": "In which year was VIT-AP University established, and in which city and state is it located? Cite the indexed sources.",
+    "passed": true,
+    "seconds": 11.03,
+    "expected_terms": [
+      [
+        "2017"
+      ],
+      [
+        "Amaravati"
+      ],
+      [
+        "Andhra Pradesh"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "VIT-AP University was established in 2017 [1]. It is located in Amaravati, the capital of Andhra Pradesh, India [1].",
+      "sources": [
+        {
+          "title": "VIT-AP University",
+          "content": "Vellore Institute of Technology, Andhra Pradesh (VIT-AP) University is a state private university located in Amaravati, the capital of Andhra Pradesh, India. The university was established in 2017 by the Vellore Institute of Technology through the Andhra Pradesh Private Universities (Establishment and Regulation) Act, 2016.\nThe institution offers 19 Undergraduate, 4 Postgraduate, 4 Integrated, 4 dual and 16 Research programs.",
+          "score": 0.9982313513755798,
+          "url": "https://en.wikipedia.org/wiki/VIT-AP_University"
+        },
+        {
+          "title": "VIT-AP University",
+          "content": "Since 2022, VIT-AP University has started admitting students from Andhra Pradesh through both VIT Engineering Entrance Examination (VITEEE) and  Engineering Agricultural and pharmacy Common Entrance Test (AP EAPCET)",
+          "score": 0.993574321269989,
+          "url": "https://en.wikipedia.org/wiki/VIT-AP_University"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "In which year was VIT-AP University established, and in which city and state is it located? Cite the indexed sources."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "VIT-AP University",
+          "url": "https://en.wikipedia.org/wiki/VIT-AP_University",
+          "content_preview": "Vellore Institute of Technology, Andhra Pradesh (VIT-AP) University is a state private university located in Amaravati, the capital of Andhra Pradesh, India. The university was established in 2017 by the Vellore Institute of Technology through the Andhra Pradesh Private Universities (Establishment a"
+        },
+        "2": {
+          "title": "VIT-AP University",
+          "url": "https://en.wikipedia.org/wiki/VIT-AP_University",
+          "content_preview": "Since 2022, VIT-AP University has started admitting students from Andhra Pradesh through both VIT Engineering Entrance Examination (VITEEE) and  Engineering Agricultural and pharmacy Common Entrance Test (AP EAPCET)"
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "VIT-AP University was established in 2017 [1]. It is located in Amaravati, the capital of Andhra Pradesh, India [1].",
+          "sources": [
+            {
+              "title": "VIT-AP University",
+              "content": "Vellore Institute of Technology, Andhra Pradesh (VIT-AP) University is a state private university located in Amaravati, the capital of Andhra Pradesh, India. The university was established in 2017 by the Vellore Institute of Technology through the Andhra Pradesh Private Universities (Establishment and Regulation) Act, 2016.\nThe institution offers 19 Undergraduate, 4 Postgraduate, 4 Integrated, 4 dual and 16 Research programs.",
+              "score": 0.9982313513755798,
+              "url": "https://en.wikipedia.org/wiki/VIT-AP_University"
+            },
+            {
+              "title": "VIT-AP University",
+              "content": "Since 2022, VIT-AP University has started admitting students from Andhra Pradesh through both VIT Engineering Entrance Examination (VITEEE) and  Engineering Agricultural and pharmacy Common Entrance Test (AP EAPCET)",
+              "score": 0.993574321269989,
+              "url": "https://en.wikipedia.org/wiki/VIT-AP_University"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "In which year was VIT-AP University established, and in which city and state is it located? Cite the indexed sources."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "VIT-AP University",
+              "url": "https://en.wikipedia.org/wiki/VIT-AP_University",
+              "content_preview": "Vellore Institute of Technology, Andhra Pradesh (VIT-AP) University is a state private university located in Amaravati, the capital of Andhra Pradesh, India. The university was established in 2017 by the Vellore Institute of Technology through the Andhra Pradesh Private Universities (Establishment a"
+            },
+            "2": {
+              "title": "VIT-AP University",
+              "url": "https://en.wikipedia.org/wiki/VIT-AP_University",
+              "content_preview": "Since 2022, VIT-AP University has started admitting students from Andhra Pradesh through both VIT Engineering Entrance Examination (VITEEE) and  Engineering Agricultural and pharmacy Common Entrance Test (AP EAPCET)"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "number": 5,
+    "query": "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1].",
+    "passed": true,
+    "seconds": 11.01,
+    "expected_terms": [
+      [
+        "Kothri Kalan"
+      ],
+      [
+        "Sehore"
+      ],
+      [
+        "Madhya Pradesh"
+      ]
+    ],
+    "fact_checks": [
+      true,
+      true,
+      true
+    ],
+    "citation_ok": true,
+    "response": {
+      "answer": "VIT Bhopal University is located in Kothri Kalan, Sehore district, Madhya Pradesh, India [1].",
+      "sources": [
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+          "score": 0.9989485144615173,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        },
+        {
+          "title": "VIT Bhopal University",
+          "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+          "score": 0.9981682300567627,
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+        }
+      ],
+      "metadata": {
+        "cache_hit": false,
+        "strategies_used": [],
+        "agent_steps": 7,
+        "expanded_queries": [
+          "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1]."
+        ],
+        "provenance_score": 1.0,
+        "attribution": "rag_grounded",
+        "guardrails_applied": true,
+        "retrieval_status": "ok",
+        "article_discovery_status": "ok"
+      },
+      "citation_map": {
+        "1": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+        },
+        "2": {
+          "title": "VIT Bhopal University",
+          "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+          "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+        }
+      }
+    },
+    "error": null,
+    "events": [
+      {
+        "event": "update",
+        "data": {
+          "node": "expand_query",
+          "steps": 1,
+          "status": "Completed node: expand_query"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "identify_articles",
+          "steps": 2,
+          "status": "Completed node: identify_articles"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "retrieve",
+          "steps": 3,
+          "status": "Completed node: retrieve",
+          "document_count": 5
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "grade_documents",
+          "steps": 4,
+          "status": "Completed node: grade_documents"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "generate",
+          "steps": 5,
+          "status": "Completed node: generate"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_hallucination",
+          "steps": 6,
+          "status": "Completed node: check_hallucination"
+        }
+      },
+      {
+        "event": "update",
+        "data": {
+          "node": "check_answer_quality",
+          "steps": 7,
+          "status": "Completed node: check_answer_quality"
+        }
+      },
+      {
+        "event": "final",
+        "data": {
+          "answer": "VIT Bhopal University is located in Kothri Kalan, Sehore district, Madhya Pradesh, India [1].",
+          "sources": [
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology.",
+              "score": 0.9989485144615173,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            },
+            {
+              "title": "VIT Bhopal University",
+              "content": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students and staff. The university operates as a residential campus. Most students live on campus, along with faculty and administrative staff, which supports a self-contained academic environment.",
+              "score": 0.9981682300567627,
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University"
+            }
+          ],
+          "metadata": {
+            "cache_hit": false,
+            "strategies_used": [],
+            "agent_steps": 7,
+            "expanded_queries": [
+              "Where is VIT Bhopal University located? Give its locality, district, and state in one sentence, using a single source citation such as [1]."
+            ],
+            "provenance_score": 1.0,
+            "attribution": "rag_grounded",
+            "guardrails_applied": true,
+            "retrieval_status": "ok",
+            "article_discovery_status": "ok"
+          },
+          "citation_map": {
+            "1": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University (VIT B), is a state private university in Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India. It was established by the Vellore Institute of Technology."
+            },
+            "2": {
+              "title": "VIT Bhopal University",
+              "url": "https://en.wikipedia.org/wiki/VIT_Bhopal_University",
+              "content_preview": "VIT Bhopal University, is a state private university of Madhya Pradesh situated in Kothri Kalan in Sehore district, Madhya Pradesh, India.The university campus spans around 250 acres. It includes academic buildings, hostels, laboratories, libraries, sports facilities, and common areas for students a"
+            }
+          }
+        }
+      }
+    ]
+  }
+]
