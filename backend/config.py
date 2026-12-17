@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     openrouter_model: str = "gpt-oss-20b:free"
     llm_base_url: str = "https://openrouter.ai/api/v1"
 
+    # Optional fallback through the locally signed-in Codex CLI subscription.
+    ai_fallback_enabled: bool = False
+    codex_command: str = "codex"
+    ai_fallback_timeout_seconds: float = 45.0
+
     # --- Embedding Model --------------------------------------------------
     # Dense embedding model used for semantic vector generation.
     # Default uses the local FastEmbed BAAI/bge-small-en-v1.5 (384 dims).

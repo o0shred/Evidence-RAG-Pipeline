@@ -400,11 +400,19 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
 
             # Stream the state updates from LangGraph
             async def bounded_state_stream():
-                async with asyncio.timeout(get_settings().request_timeout_seconds):
-                    async for output in agent_app.astream(
-                        initial_state, config=config, stream_mode="updates"
-                    ):
-                        yield output
+                try:
+                    async with asyncio.timeout(get_settings().request_timeout_seconds):
+                        async for output in agent_app.astream(
+                            initial_state, config=config, stream_mode="updates"
+                        ):
+                            yield output
+                except Exception as exc:
+                    from backend.agent import node_generate_from_web
+
+                    logger.warning(
+                        "Database answer path failed (%s); trying Codex.", type(exc).__name__
+                    )
+                    yield {"generate_from_web": await node_generate_from_web(current_state)}
 
             async for output in bounded_state_stream():
                 # output is a dict keyed by the node name
@@ -451,6 +459,9 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                         "provenance_score": current_state.get("provenance_score", 0.0),
                         "attribution": current_state.get("attribution", "unknown"),
                         "guardrails_applied": current_state.get("guardrails_applied", False),
+                        "fallback_status": current_state.get("fallback_status", "not_needed"),
+                        "answer_provider": current_state.get("answer_provider", "rag"),
+                        "answer_model": current_state.get("answer_model", ""),
                         "retrieval_status": current_state.get("retrieval_status", "unknown"),
                         "article_discovery_status": current_state.get(
                             "article_discovery_status", "unknown"
@@ -463,7 +474,8 @@ async def chat_endpoint(http_request: Request, request: ChatRequest):
                 attribution = current_state.get("attribution", "unknown")
                 answer_text = final_response.get("answer", "")
                 is_cacheable = (
-                    attribution not in {"abstention", "retrieval_unavailable"}
+                    attribution
+                    not in {"abstention", "retrieval_unavailable", "external_model_fallback"}
                     and "Error generating response" not in answer_text
                 )
                 if is_cacheable:
@@ -586,6 +598,11 @@ async def chat_compare(request: Request, compare_req: CompareRequest):
                         "hallucination_retries": final_state.get("hallucination_retries", 0),
                         "retrieval_grade": final_state.get("retrieval_grade", ""),
                         "answer_grade": final_state.get("answer_grade", ""),
+                        "attribution": final_state.get("attribution", "unknown"),
+                        "provenance_score": final_state.get("provenance_score", 0.0),
+                        "fallback_status": final_state.get("fallback_status", "not_needed"),
+                        "answer_provider": final_state.get("answer_provider", "rag"),
+                        "answer_model": final_state.get("answer_model", ""),
                         "retrieval_status": final_state.get("retrieval_status", "unknown"),
                         "article_discovery_status": final_state.get(
                             "article_discovery_status", "unknown"

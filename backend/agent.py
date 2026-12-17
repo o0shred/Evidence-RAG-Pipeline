@@ -18,6 +18,7 @@ from langgraph.graph import END, StateGraph
 
 from backend.article_index import search_articles
 from backend.config import get_settings
+from backend.fallback import generate_codex_fallback
 from backend.llmops import safe_generate
 from backend.models import QueryStrategies
 from backend.page_index import navigate_article
@@ -56,6 +57,9 @@ class AgentState(TypedDict):
     provenance_score: float  # 0.0–1.0, fraction of cited claims verified
     attribution: str  # "rag_grounded", "parametric_risk", or "unknown"
     guardrails_applied: bool  # whether NeMo Guardrails were used for generation
+    fallback_status: str  # disabled, not_configured, used, failed, or not_applicable
+    answer_provider: str
+    answer_model: str
 
 
 # ---------------------------------------------------------------------------
@@ -517,18 +521,33 @@ async def _direct_llm_generate(query: str, context: str) -> str:
 
 
 async def node_generate_from_web(state: AgentState) -> Dict:
-    """Node: Return a deterministic abstention when no verified context exists.
-
-    Called when scoped retrieval returns no relevant documents. Instead of
-    generating from LLM parametric memory (which would be ungrounded), returns
-    a clear abstention message. This ensures the system never presents
-    unverified information as if it came from Wikipedia.
-    """
+    """Use Codex whenever the database path cannot produce a usable answer."""
     steps = state.get("steps", 0) + 1
 
-    logger.info("--- NODE: ABSTENTION (step %d) ---", steps)
+    logger.info("--- NODE: CODEX FALLBACK (step %d) ---", steps)
 
-    if state.get("retrieval_status") == "unavailable":
+    answer, fallback_status = await generate_codex_fallback(state["query"])
+    if answer:
+        return {
+            "generation": answer,
+            "documents": [],
+            "citation_map": {},
+            "provenance_score": 0.0,
+            "attribution": "external_model_fallback",
+            "guardrails_applied": False,
+            "fallback_status": fallback_status,
+            "answer_provider": "codex_subscription",
+            "answer_model": "codex-default",
+            "steps": steps,
+        }
+
+    if fallback_status in {"failed", "not_configured", "busy"}:
+        generation = (
+            "I couldn't complete an answer because the Codex service is temporarily "
+            "unavailable. Please try again shortly."
+        )
+        attribution = "abstention"
+    elif state.get("retrieval_status") == "unavailable":
         generation = (
             "The retrieval service is temporarily unavailable, so I cannot verify "
             "an answer from Wikipedia right now. Please try again shortly."
@@ -547,6 +566,10 @@ async def node_generate_from_web(state: AgentState) -> Dict:
         "citation_map": {},
         "provenance_score": 0.0,
         "attribution": attribution,
+        "guardrails_applied": False,
+        "fallback_status": fallback_status,
+        "answer_provider": "none",
+        "answer_model": "",
         "steps": steps,
     }
 
@@ -936,7 +959,7 @@ def route_after_hallucination(
             and state.get("hallucination_retries", 0) < settings.max_hallucination_retries
         ):
             return "generate"
-        logger.warning("Grounding failed after retry budget. Returning abstention.")
+        logger.warning("Grounding failed after retry budget. Trying Codex fallback.")
         return "generate_from_web"
 
     if _is_over_budget(state):
@@ -946,21 +969,21 @@ def route_after_hallucination(
     return "check_answer_quality"
 
 
-def route_after_answer_quality(state: AgentState) -> Literal["expand_query", "__end__"]:
+def route_after_answer_quality(
+    state: AgentState,
+) -> Literal["expand_query", "generate_from_web", "__end__"]:
     """Route based on answer usefulness. Expand query if not useful.
 
     Uses config-driven retry budget (max_answer_retries).
     """
-    if _is_over_budget(state):
-        logger.warning("Step budget exhausted. Terminating graph.")
-        return END
-
     settings = get_settings()
-    if (
-        state.get("answer_grade") == "not_useful"
-        and state.get("answer_retries", 0) < settings.max_answer_retries
-    ):
-        return "expand_query"
+    if state.get("answer_grade") == "not_useful":
+        if (
+            not _is_over_budget(state)
+            and state.get("answer_retries", 0) < settings.max_answer_retries
+        ):
+            return "expand_query"
+        return "generate_from_web"
     return END
 
 
@@ -1067,6 +1090,7 @@ def compile_agent_graph():
         route_after_answer_quality,
         {
             "expand_query": "expand_query",
+            "generate_from_web": "generate_from_web",
             END: END,
         },
     )
