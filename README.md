@@ -1,6 +1,6 @@
-# WikiMind — End-to-End Hybrid RAG Pipeline
+# Evidence RAG Pipeline
 
-WikiMind is a portfolio-grade question-answering system grounded in English
+Evidence RAG is a portfolio-grade question-answering system grounded in English
 Wikipedia. It demonstrates batch ingestion, latest-state synchronization,
 two-stage hybrid retrieval, citation-aware generation, evaluation,
 observability, and a Streamlit interface.
@@ -11,7 +11,7 @@ retrieved evidence, the agent abstains.
 
 ## Working demonstration
 
-![WikiMind live demonstration: submit a question, inspect the cited answer and retrieved Wikipedia sources, and review execution metadata](docs/assets/wikimind-demo.gif)
+![Evidence RAG live demonstration: submit a question, inspect the cited answer and retrieved Wikipedia sources, and review execution metadata](docs/assets/wikimind-demo.gif)
 
 The demonstration runs the actual Streamlit and FastAPI applications against a
 local Qdrant corpus of 400 article entries and 26,268 chunks. It asks
