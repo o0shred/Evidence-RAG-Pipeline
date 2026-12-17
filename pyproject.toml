@@ -1,7 +1,7 @@
 [project]
 name = "wikimind"
 version = "0.1.0"
-description = "WikiMind: Production-Grade Hybrid Agentic RAG Pipeline trained on the complete English Wikipedia dataset. Combines Dense Vector, Sparse BM25, and Vectorless PageIndex retrieval with LangGraph CRAG/Self-RAG orchestration."
+description = "Evidence RAG: Production-Grade Hybrid Agentic RAG Pipeline trained on the complete English Wikipedia dataset. Combines Dense Vector, Sparse BM25, and Vectorless PageIndex retrieval with LangGraph CRAG/Self-RAG orchestration."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11,<3.14"

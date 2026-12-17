@@ -1,6 +1,6 @@
-# WikiMind — End-to-End Hybrid RAG Pipeline
+# Evidence RAG Pipeline
 
-WikiMind is a portfolio-grade question-answering system grounded in English
+Evidence RAG is a portfolio-grade question-answering system grounded in English
 Wikipedia. It demonstrates batch ingestion, latest-state synchronization,
 two-stage hybrid retrieval, citation-aware generation, evaluation,
 observability, and a Streamlit interface.
@@ -114,7 +114,7 @@ not on the server's PATH. This uses your Codex subscription allowance without
 an OpenAI API key; it does not connect to an existing chat conversation.
 
 When the database path fails, leaves no relevant passages, fails grounding,
-or exhausts answer-quality retries, WikiMind sends only the
+or exhausts answer-quality retries, Evidence RAG sends only the
 question to an ephemeral Codex run with shell, apps, web search, and subagents
 disabled, in a read-only sandbox and an empty temporary directory. The answer
 is returned without a visible prefix; its fallback origin is recorded in response
