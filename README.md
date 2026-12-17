@@ -7,7 +7,8 @@ observability, and a Streamlit interface.
 
 The project stores the latest indexed state of each article. Historical
 versions are intentionally not retained. If an answer cannot be verified from
-retrieved evidence, the agent abstains.
+retrieved evidence, the agent abstains by default. An optional Codex subscription
+fallback can answer from general knowledge when retrieval has no usable evidence.
 
 ## Architecture
 
@@ -103,6 +104,27 @@ python -m data_pipeline.ingest --max 1000 --batch 50
 uvicorn backend.main:app --reload --port 8000
 streamlit run frontend/app.py
 ```
+
+### Optional ChatGPT subscription fallback
+
+For local personal use, install the Codex CLI and sign in with `codex login`
+using your ChatGPT subscription. Set `AI_FALLBACK_ENABLED=true` in `.env` and
+restart the backend. Set `CODEX_COMMAND` to the full `codex.exe` path if it is
+not on the server's PATH. This uses your Codex subscription allowance without
+an OpenAI API key; it does not connect to an existing chat conversation.
+
+When the database path fails, leaves no relevant passages, fails grounding,
+or exhausts answer-quality retries, WikiMind sends only the
+question to an ephemeral Codex run with shell, apps, web search, and subagents
+disabled, in a read-only sandbox and an empty temporary directory. The answer
+is returned without a visible prefix; its fallback origin is recorded in response
+metadata. It has no Wikipedia sources or provenance and is not cached.
+Database exceptions and request timeouts also try Codex. Concurrent fallback
+requests queue rather than being immediately rejected. If Codex itself fails,
+times out, or reaches a subscription limit, the app reports service unavailability.
+`AI_FALLBACK_TIMEOUT_SECONDS` defaults to 45 seconds per Codex invocation.
+Keep this subscription integration on your local machine; a Docker backend
+does not have the host's CLI installation or sign-in.
 
 Use `--max 0` for an unlimited snapshot ingestion. This requires substantial
 time and storage. Checkpoints advance only after Qdrant acknowledges a batch.
